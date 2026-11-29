@@ -38,6 +38,7 @@ from dataclasses import dataclass, field
 import pandas as pd
 
 import inventory_model as model
+import knowledge
 
 MODEL_VERSION = model.MODEL_VERSION   # app.py reloads modules if these differ
 DEFAULT_MODEL = "gemini-3.5-flash-lite"
@@ -77,11 +78,13 @@ class InventoryTools:
     functions the agent may call. Each method returns a JSON-safe dict."""
 
     def __init__(self, base: pd.DataFrame, assumptions: model.Assumptions,
-                 data_note: str | None = None):
+                 data_note: str | None = None, knowledge_base=None):
         self.base = base
         self.assumptions = assumptions
         # None = the built-in H&M sample; otherwise a note about uploaded data.
         self.data_note = data_note
+        # Searchable documents (RAG): the built-in guide plus any uploaded documents.
+        self.knowledge_base = knowledge_base
 
     # -- helpers --------------------------------------------------------
     @property
@@ -283,6 +286,32 @@ class InventoryTools:
                 "new_summary": model.summarize(self.plan),
                 "note": "Restored the default assumptions."}
 
+    def search_documents(self, query: str, limit: int = 3) -> dict:
+        """RAG retrieval: find the passages in the guide and the user's
+        documents that best match the question."""
+        if not query or not str(query).strip():
+            return {"error": "Give a search query, e.g. 'minimum order' or 'why a 7-day window'."}
+        try:
+            limit = max(1, min(int(limit), 5))
+        except (TypeError, ValueError):
+            limit = 3
+        if self.knowledge_base is None:
+            self.knowledge_base = knowledge.build_knowledge_base(
+                include_sample_sections=not self.data_note)
+        kb = self.knowledge_base
+        hits = kb.search(str(query), limit)
+        result = {
+            "query": str(query),
+            "documents_searched": kb.sources,
+            "passages": [{"source": p.source, "section": p.section, "text": p.text,
+                          "match_score": round(score, 2)} for p, score in hits],
+        }
+        result["note"] = ("Answer only from these passages and name the source document. "
+                          "Documents do not change the calculations by themselves."
+                          if hits else
+                          "No passage matches. Tell the user the documents do not cover this.")
+        return result
+
     # -- dispatcher -----------------------------------------------------
     def call(self, name: str, args: dict | None) -> dict:
         """Run a tool by name. Invalid inputs come back as {'error': ...}
@@ -307,6 +336,7 @@ TOOL_FUNCTIONS = {
     "run_what_if": InventoryTools.run_what_if,
     "update_assumptions": InventoryTools.update_assumptions,
     "reset_assumptions": InventoryTools.reset_assumptions,
+    "search_documents": InventoryTools.search_documents,
 }
 
 
@@ -354,6 +384,14 @@ TOOL_SPECS = [
     {"name": "reset_assumptions",
      "description": "Restore the default assumptions (S=$50, H=$2, 7-day lead time, no safety stock, no demand change, 7-day moving-average forecast).",
      "parameters": {"type": "object", "properties": {}}},
+    {"name": "search_documents",
+     "description": "Search the Stock Pilot guide and the user's uploaded documents (e.g. supplier terms, "
+                    "store policies) and return the best-matching passages with their source. Use it for "
+                    "questions about policies, contracts, suppliers, rules, the data, or how/why the method works.",
+     "parameters": {"type": "object", "properties": {
+         "query": {"type": "string", "description": "Short search words, e.g. 'minimum order quantity' or 'why 7-day window'."},
+         "limit": {"type": "integer", "description": "How many passages to return (1-5). Use 3."}},
+         "required": ["query"]}},
 ]
 
 
@@ -416,7 +454,15 @@ STRICT RULES
    Write formulas and calculations in plain text (e.g. "EOQ = sqrt(2 x D x S / H) = 412"),
    never LaTeX or math markup.
 8. If the user asks about something outside inventory planning for these products,
-   say briefly what you can help with."""
+   say briefly what you can help with.
+9. DOCUMENTS (RAG): for questions about supplier terms, contracts, store policies, rules,
+   the data, or how and why the method works, call search_documents first. Answer only
+   from the passages it returns and name the source, e.g. "(source: example_supplier_terms.md)".
+   If no passage matches, say the documents do not cover it; never guess.
+   A document does not change the plan by itself: if it gives a value the models use
+   (such as a lead time), say so and offer a what-if with that value.
+   A rule the models do not use (such as a minimum order) can be compared with the tool
+   results, but say the plan does not apply it automatically."""
 
 
 # ======================================================================
@@ -665,6 +711,10 @@ class GeminiAgent:
 _ARTICLE_ID = re.compile(r"\b0?\d{9}\b")
 _PCT = re.compile(r"(-?\d+(?:\.\d+)?)\s*(%|percent)", re.I)
 _DAYS = re.compile(r"(\d+(?:\.\d+)?)\s*-?\s*days?", re.I)
+_DOC_WORDS = ["polic", "contract", "supplier", "document", "guide", "minimum order",
+              "terms", "where does the data", "where is the data", "simulated",
+              "why 7", "why a 7", "what is eoq", "what is safety", "what is mae",
+              "exponential smoothing", "returns policy"]
 
 
 def _fmt_products(rows, show_order=True):
@@ -736,6 +786,15 @@ class OfflineAssistant:
                 f"- Recommended order: **{res['recommended_order_units']} units**"
             )
 
+        if any(w in q for w in _DOC_WORDS):
+            res = call("search_documents", query=question, limit=1)
+            if not res.get("passages"):
+                return reply("I couldn't find that in the documents ("
+                             + ", ".join(res.get("documents_searched", [])) + ").")
+            return reply("**From the documents:**\n\n" + "\n\n".join(
+                f"> {p['text']}\n\n*Source: {p['source']}, {p['section']}*"
+                for p in res["passages"]))
+
         if any(w in q for w in ["priorit", "urgent", "first", "most critical"]):
             res = call("prioritize_reorders", limit=3)
             lines = "\n".join(
@@ -777,7 +836,8 @@ class OfflineAssistant:
             "Offline mode only understands simple questions. Try:\n\n"
             "- Which products need to be reordered?\n- Which products should I prioritize?\n"
             "- Why does Lucy blouse need replenishment?\n- What if demand increases by 20%?\n"
-            "- What if lead time is 14 days?\n- What products are in stock?")
+            "- What if lead time is 14 days?\n- What products are in stock?\n"
+            "- What does the supplier contract say about minimum orders?")
 
     @staticmethod
     def _mentioned_product(q: str, tools: InventoryTools) -> str | None:

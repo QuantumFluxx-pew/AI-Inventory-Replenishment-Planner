@@ -7,6 +7,7 @@ Right panel: Stock Pilot (AI inventory agent chat)
 Files this app uses:
     inventory_model.py   - SMA / MAE / EOQ / ROP calculations (the embedded models)
     agent.py             - Gemini tool-calling agent + offline fallback
+    knowledge.py         - document search (RAG) over the guide and uploaded documents
     data/products.csv    - 18 H&M products, with simulated current stock
     data/daily_sales.csv - one year of real H&M daily unit sales
     images/<id>.jpg      - product photo thumbnails
@@ -25,12 +26,15 @@ import streamlit as st
 
 import agent as agent_module
 import inventory_model as model
+import knowledge
 
 # Streamlit Cloud reloads app.py after a deploy but can keep older copies of
 # the helper modules in memory, which breaks the app. Reload them if stale.
 if getattr(model, "MODEL_VERSION", None) != getattr(agent_module, "MODEL_VERSION", None) \
-        or not hasattr(model, "ALLOWED_SMA_WINDOWS"):
+        or not hasattr(model, "ALLOWED_SMA_WINDOWS") \
+        or not hasattr(agent_module.InventoryTools, "search_documents"):
     model = importlib.reload(model)
+    knowledge = importlib.reload(knowledge)
     agent_module = importlib.reload(agent_module)
 
 DEFAULT_MODEL = agent_module.DEFAULT_MODEL
@@ -250,6 +254,12 @@ def _read_example(name):
 
 
 SAMPLE_SALES_CSV = _read_example("example_sales.csv")
+try:
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                           "data", "example_docs", "example_supplier_terms.md"), "rb") as _f:
+        SAMPLE_DOC = _f.read()
+except OSError:
+    SAMPLE_DOC = b""
 SAMPLE_STOCK_CSV = _read_example("example_stock.csv")
 
 # The user may replace the H&M sample with their own sales (Settings tab).
@@ -264,6 +274,13 @@ if custom:
                  f"to {sales_df.index.max():%Y-%m-%d}. " + custom["stock_note"])
 else:
     DATA_NOTE = None
+# Documents Stock Pilot can search (RAG): the built-in guide plus the user's uploads.
+USER_DOCS = st.session_state.setdefault("user_docs", {})      # {file name: text}
+_kb_key = (tuple(USER_DOCS), USING_SAMPLE, os.path.getmtime(knowledge.GUIDE_PATH))
+if st.session_state.get("kb_key") != _kb_key:
+    st.session_state.kb = knowledge.build_knowledge_base(USER_DOCS, include_sample_sections=USING_SAMPLE)
+    st.session_state.kb_key = _kb_key
+KNOWLEDGE = st.session_state.kb
 ID_LABEL = "H&M article ID" if USING_SAMPLE else "Product ID"
 N_PRODUCTS = len(base_df)
 
@@ -1036,6 +1053,53 @@ with dashboard_col:
                 st.session_state.pop("messages", None)
                 st.rerun()
 
+        # Upload documents for Stock Pilot to search (RAG).
+        st.divider()
+        st.markdown("**Your documents** (Stock Pilot can search them)")
+        st.caption("Upload supplier terms, contracts or store policies as .txt, .md or .pdf files "
+                   f"(up to {knowledge.MAX_DOCUMENTS}, 2 MB each). Stock Pilot finds the passages that "
+                   "match a question and answers from them, naming the source. It always has the "
+                   "built-in Stock Pilot guide, which explains the models and the data.")
+        with st.form("doc_form", border=False, clear_on_submit=True):
+            doc_files = st.file_uploader("Documents", type=list(knowledge.ALLOWED_TYPES),
+                                         accept_multiple_files=True, label_visibility="collapsed")
+            d1, d2 = st.columns(2)
+            add_docs = d1.form_submit_button("Add documents", width="stretch")
+            add_example = d2.form_submit_button("Try the example document", width="stretch",
+                                                disabled=not SAMPLE_DOC)
+        new_docs = [(f.name, f.getvalue()) for f in (doc_files or [])] if add_docs else []
+        if add_example:
+            new_docs = [("example_supplier_terms.md", SAMPLE_DOC)]
+        if add_docs and not new_docs:
+            st.error("Please choose a document first.")
+        if new_docs:
+            problems = []
+            for name, data in new_docs:
+                if name not in USER_DOCS and len(USER_DOCS) >= knowledge.MAX_DOCUMENTS:
+                    problems.append(f"{name}: you can add up to {knowledge.MAX_DOCUMENTS} documents.")
+                    continue
+                try:
+                    USER_DOCS[name] = knowledge.read_document(name, data)
+                except knowledge.DocumentError as err:
+                    problems.append(str(err))
+            for msg in problems:
+                st.error(msg)
+            if len(problems) < len(new_docs):
+                st.rerun()
+        if USER_DOCS:
+            for name, text in list(USER_DOCS.items()):
+                n_pass = sum(1 for p in KNOWLEDGE.passages if p.source == name)
+                c1, c2 = st.columns([4, 1], vertical_alignment="center")
+                c1.markdown(f"**{name}** · {n_pass} passages")
+                if c2.button("Remove", key=f"rm_doc_{name}", width="stretch"):
+                    USER_DOCS.pop(name, None)
+                    st.rerun()
+            if any(name.startswith("example_") for name in USER_DOCS):
+                st.caption("The example document is invented for testing. It is not real H&M terms.")
+            st.caption("Documents reset when the page reloads, like uploaded data.")
+        else:
+            st.caption("No documents yet. Stock Pilot searches only the built-in guide.")
+
     if USING_SAMPLE:
         st.caption(
             f"Data: H&M sales (Kaggle), {sales_df.index.min():%b %Y} to {sales_df.index.max():%b %Y} · "
@@ -1085,6 +1149,14 @@ with chat_col:
                 for pid in sorted(p for p in shown if p):
                     if os.path.exists(model.image_path(pid)):
                         st.image(model.image_path(pid), width=110)
+                # Name the documents an answer was based on (RAG sources).
+                cited = list(dict.fromkeys(
+                    f"{p['source']} ({p['section']})"
+                    for name, _, res in msg.get("tool_calls", [])
+                    if name == "search_documents" and isinstance(res, dict)
+                    for p in res.get("passages", [])))
+                if cited:
+                    st.caption("Sources: " + "; ".join(cited))
                 if msg.get("tool_calls"):
                     with st.expander(f"Tools used ({len(msg['tool_calls'])})"):
                         for name, args, result in msg["tool_calls"]:
@@ -1095,7 +1167,10 @@ with chat_col:
                 if check:
                     n = check["checked"]
                     if not check["unmatched"]:
-                        label = (f"✓ Numbers checked: all {n} come from the model's calculations"
+                        used_docs = any(c[0] == "search_documents" for c in msg.get("tool_calls", []))
+                        where = ("the model's calculations or the documents" if used_docs
+                                 else "the model's calculations")
+                        label = (f"✓ Numbers checked: all {n} come from {where}"
                                  if n else "✓ No calculated numbers in this answer")
                         if check.get("examples"):
                             label += f" ({', '.join(check['examples'])} were suggested examples)"
@@ -1116,6 +1191,8 @@ with chat_col:
     suggestions = ["Which products should I prioritize?",
                    "What if demand increases by 20%?",
                    f"Why does {example} need replenishment?"]
+    if USER_DOCS:
+        suggestions.append("What do my documents say about the minimum order?")
     picked = None
     st.markdown('<p class="try-label">Try asking</p>', unsafe_allow_html=True)
     for text in suggestions:   # stacked so the full question is always readable
@@ -1160,7 +1237,7 @@ with chat_col:
                    for m in st.session_state.messages]
         st.session_state.messages.append({"role": "user", "content": question})
 
-        tools = InventoryTools(base_df, st.session_state.assumptions, DATA_NOTE)
+        tools = InventoryTools(base_df, st.session_state.assumptions, DATA_NOTE, KNOWLEDGE)
         note = None
 
         with st.spinner("Thinking..."):

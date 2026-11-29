@@ -8,6 +8,7 @@ They check:
   2. The forecasting and inventory formulas are correct on hand-checked examples.
   3. Invalid or missing inputs are rejected with clear messages.
   4. The agent tools return correct data and ask for missing inputs.
+  5. Document search (RAG) finds the right passages and rejects bad files.
 """
 
 import math
@@ -453,3 +454,61 @@ def test_voice_question_is_transcribed():
 
     assert transcribe_audio(b"RIFF....", "key", client=Client()) == "Which products should I prioritize?"
     assert transcribe_audio(b"", "key", client=Client()) == ""
+
+
+# ----------------------------------------------------------------------
+# Document search (RAG)
+# ----------------------------------------------------------------------
+
+EXAMPLE_DOC = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                           "data", "example_docs", "example_supplier_terms.md")
+
+
+def _kb_with_example():
+    import knowledge
+    with open(EXAMPLE_DOC, encoding="utf-8") as f:
+        return knowledge.build_knowledge_base({"example_supplier_terms.md": f.read()})
+
+
+def test_rag_finds_the_right_passage():
+    """The search returns the matching section first, from the right document."""
+    kb = _kb_with_example()
+    top, _ = kb.search("What is the minimum order quantity?")[0]
+    assert top.source == "example_supplier_terms.md" and "200 units" in top.text
+    top, _ = kb.search("Why do you use a 7-day window?")[0]
+    assert top.source == "Stock Pilot guide" and top.section == "Why a 7-day window"
+    top, _ = kb.search("How long does delivery take in December?")[0]
+    assert "14 days" in top.text
+    assert kb.search("What is the capital of France?") == []   # nothing made up
+
+
+def test_rag_tool_and_uploaded_data(base):
+    """The agent tool returns passages with sources; with uploaded data the
+    H&M-only sections of the guide are left out."""
+    tools = InventoryTools(base, m.DEFAULT_ASSUMPTIONS, knowledge_base=_kb_with_example())
+    res = tools.call("search_documents", {"query": "late deliveries discount"})
+    assert res["passages"][0]["source"] == "example_supplier_terms.md"
+    assert "5% discount" in res["passages"][0]["text"]
+    assert "error" in tools.call("search_documents", {"query": "  "})
+    # Uploaded sales data: the guide no longer talks about the H&M sample.
+    own = InventoryTools(base, m.DEFAULT_ASSUMPTIONS, data_note="The user uploaded their own data.")
+    res = own.call("search_documents", {"query": "H&M Kaggle sample data simulated stock"})
+    assert all(not p["section"].startswith("H&M sample") for p in res["passages"])
+    # Offline mode uses the same tool and shows the source.
+    reply = OfflineAssistant().ask("What does the supplier contract say about minimum orders?", [], tools)
+    assert reply.tool_calls[0][0] == "search_documents"
+    assert "200 units" in reply.text and "example_supplier_terms.md" in reply.text
+
+
+def test_rag_reads_and_rejects_documents():
+    import knowledge
+    assert "Hello" in knowledge.read_document("notes.txt", b"Hello, the store opens at nine on weekdays.")
+    for name, data in [("terms.docx", b"abc"), ("empty.txt", b"   "),
+                       ("big.txt", b"a" * (knowledge.MAX_BYTES + 1))]:
+        with pytest.raises(knowledge.DocumentError):
+            knowledge.read_document(name, data)
+    # Long documents are split into short passages.
+    long_text = "# Policy\n\n" + "\n\n".join(f"Rule {i}: keep shelves full and tidy." for i in range(60))
+    passages = knowledge.split_passages(long_text, "policy.md")
+    assert len(passages) > 1 and all(len(p.text) <= knowledge.MAX_PASSAGE_CHARS * 1.5 for p in passages)
+    assert all(p.section == "Policy" for p in passages)
