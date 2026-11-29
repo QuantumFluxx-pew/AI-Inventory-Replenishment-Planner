@@ -113,7 +113,7 @@ To enable the AI agent locally, copy `.streamlit/secrets.toml.example` to `.stre
 4. **Ask Stock Pilot:** type a question such as *"Which products should I prioritize?"* or *"What if demand increases by 20%?"*. If something is missing, it asks you. Open **Tools used** under an answer to see which Python tool produced the numbers.
 5. **Change the inputs:** in **Settings**, change the ordering cost, holding cost, lead time, demand change, safety stock or forecast model, then click **Recalculate**. Or ask Stock Pilot, for example *"Change lead time to 14 days"*. Click **Reset to defaults** to go back.
 6. **Use your own data:** in **Settings → Your store's files**, open *What files can I upload?* and download the sales and stock templates and fill them in. Upload them together with any documents (or one .zip with everything) and click **Use these files** (or **Try the example store pack**). Click **Back to the H&M sample data** to return.
-7. **Add your documents:** in **Settings → Your store's files**, upload supplier terms or store policies (or click **Try the example document**), then ask, for example, *"What do my documents say about the minimum order?"*. The sources are listed under the answer.
+7. **Add your documents:** in the same upload box, upload supplier terms or store policies on their own (they are added to the data you are using now), then ask, for example, *"What do my documents say about the minimum order?"*. The sources are listed under the answer.
 
 ## Turn on the AI agent on Streamlit Cloud
 
