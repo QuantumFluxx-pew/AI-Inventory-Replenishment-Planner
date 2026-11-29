@@ -998,8 +998,9 @@ with dashboard_col:
                 st.markdown(f'<table class="scn-table"><tr>{head}</tr>{body}</table>',
                             unsafe_allow_html=True)
                 st.markdown(
-                    '<p class="scn-key"><span class="best-chip">Red</span> = best in that column: '
-                    'lowest total cost, or fewest sales at risk.</p>', unsafe_allow_html=True)
+                    '<p class="scn-key"><span class="best-chip">Red</span> = the lowest number in '
+                    'that column (lowest total cost, fewest sales at risk). It marks each column '
+                    'only; it does not pick a winner.</p>', unsafe_allow_html=True)
                 st.caption("Total cost = yearly ordering + holding cost of the orders, plus the "
                            "cost of holding the safety stock. Reorder = products to reorder. "
                            "Safety stock and sales at risk are in units. Sales at risk = demand "
@@ -1011,11 +1012,16 @@ with dashboard_col:
                                                        help="Apply this scenario's settings to the dashboard"):
                         st.session_state.assumptions = r["_settings"]
                         st.rerun()
-                st.markdown("**How to choose:** pick the scenario with the lowest total cost "
-                            "whose sales at risk you can accept. Paying more (for example for "
-                            "safety stock) only makes sense if it protects sales that are worth "
-                            "more. Then click **Use** under it: the dashboard switches to that "
-                            "scenario, and the Overview tab shows what to order, product by product.")
+                st.markdown(
+                    "**How to choose:** there is no single best scenario. It is a trade-off "
+                    "between **cost** and **risk**: a cheaper scenario can leave more sales at "
+                    "risk, and a safer one costs more.\n\n"
+                    "Compare two scenarios and ask: *is the extra cost worth the sales it "
+                    "protects?* For example, if B costs \\$2,000 more a year than A but has 200 "
+                    "fewer units at risk, B is worth it only if losing those 200 sales would cost "
+                    "you more than \\$2,000 (about \\$10 of profit per unit).\n\n"
+                    "When you have decided, click **Use** under that scenario: the dashboard "
+                    "switches to it, and the Overview tab shows what to order, product by product.")
             else:
                 st.info("No saved scenarios yet. Click **Save this scenario** to save the current settings as A.")
 
