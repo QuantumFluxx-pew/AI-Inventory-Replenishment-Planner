@@ -1242,7 +1242,8 @@ with chat_col:
                         used_docs = any(c[0] == "search_documents" for c in msg.get("tool_calls", []))
                         where = ("the model's calculations or the documents" if used_docs
                                  else "the model's calculations")
-                        label = (f"✓ Numbers checked: all {n} come from {where}"
+                        label = ((f"✓ Numbers checked: all {n} come from {where}" if n > 1
+                                  else f"✓ Number checked: it comes from {where}")
                                  if n else "✓ No calculated numbers in this answer")
                         if check.get("examples"):
                             label += f" ({', '.join(check['examples'])} were suggested examples)"
