@@ -147,6 +147,20 @@ st.markdown("""
     .stFormSubmitButton button[kind="primaryFormSubmit"] { background: #111; color: #fff; border-color: #111; }
     .stFormSubmitButton button[kind="primaryFormSubmit"]:hover { background: #d0021b; border-color: #d0021b; }
 
+    /* Your store's files */
+    .files-title { font-size: 1.05rem; font-weight: 700; margin: 0; }
+    .files-card { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid #111;
+                  margin: 4px 0 14px 0; background: #fff; }
+    .files-cell { padding: 10px 14px; border-left: 4px solid #d0021b; }
+    .files-cell + .files-cell { border-left: 4px solid #111; }
+    .files-cell + .files-cell + .files-cell { border-left: 4px solid #8c8c8c; }
+    .files-label { font-size: 0.7rem; letter-spacing: 0.14em; text-transform: uppercase;
+                   color: #555; margin: 0 0 2px 0; font-weight: 700; }
+    .files-value { font-size: 0.88rem; margin: 0; color: #111; line-height: 1.35; }
+    [data-testid="stFileUploaderDropzone"] { border: 2px dashed #111 !important; border-radius: 0 !important;
+                                             background: #faf9f6 !important; }
+    .stFormSubmitButton button[kind="primaryFormSubmit"] p { color: #fff; }
+
     /* Number check under each answer */
     .verify { font-size: 0.78rem; padding: 3px 8px; margin: 4px 0 2px 0; display: inline-block;
               border: 1px solid; line-height: 1.4; }
@@ -254,12 +268,6 @@ def _read_example(name):
 
 
 SAMPLE_SALES_CSV = _read_example("example_sales.csv")
-try:
-    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                           "data", "example_docs", "example_supplier_terms.md"), "rb") as _f:
-        SAMPLE_DOC = _f.read()
-except OSError:
-    SAMPLE_DOC = b""
 try:
     STORE_PACK = knowledge.example_store_pack(
         os.path.join(os.path.dirname(os.path.abspath(__file__)), "data"))
@@ -991,87 +999,98 @@ with dashboard_col:
             else:
                 st.info("No saved scenarios yet. Click **Save current settings** to start.")
 
-        # Upload your own data: same models, a store's own sales and stock.
+        # Your store's files: ONE upload for sales, stock and documents (or one .zip).
         st.divider()
-        st.markdown("**Use your own data**")
+        st.markdown('<p class="files-title">Your store\'s files</p>', unsafe_allow_html=True)
+        st.caption("One place for everything. Upload your sales, stock and documents together, "
+                   "or all of them in one .zip file, and the app sorts them for you.")
+
+        # What is loaded right now: sales, stock, documents.
         if USING_SAMPLE:
-            st.caption(
-                "1. Download the templates and fill them in with your store's data "
-                "(or use them as they are to try the feature).\n"
-                "2. Upload them below and click **Use this data**.")
-            f1, f2 = st.columns(2)
-            with f1:
-                st.markdown("**Sales template**: one row per product per day, at least 60 days")
-                st.dataframe(pd.DataFrame({"date": ["2020-05-26", "2020-05-26", "2020-05-27"],
-                                           "product": ["Brit Baby Tee", "Lucy blouse", "Brit Baby Tee"],
-                                           "units": [28, 3, 20]}),
-                             hide_index=True, width="stretch")
-                st.download_button("Download sales template", SAMPLE_SALES_CSV,
-                                   "sales_template.csv", "text/csv", width="stretch")
-            with f2:
-                st.markdown("**Stock template** (optional): units in stock now, one row per product")
-                st.dataframe(pd.DataFrame({"product": ["Brit Baby Tee", "Lucy blouse"],
-                                           "current_stock": [65, 180]}),
-                             hide_index=True, width="stretch")
-                st.download_button("Download stock template", SAMPLE_STOCK_CSV,
-                                   "stock_template.csv", "text/csv", width="stretch")
-            st.caption("Column names like item, sku, quantity, qty or stock also work, and extra "
-                       "columns are ignored. Without a stock file, stock is estimated as 10 days "
-                       "of recent sales.")
-            st.markdown("**Upload everything at once**")
-            st.caption("Select your sales CSV, stock CSV and any documents (supplier terms, store "
-                       "policies as .txt, .md or .pdf) together, or put them all in one .zip file. "
-                       "The app sorts them: a CSV with a date column is sales, a CSV with a stock "
-                       "column is stock, and text files are documents for Stock Pilot.")
-            st.download_button("Download an example store pack (.zip)", STORE_PACK,
-                               "example_store_pack.zip", "application/zip", width="stretch",
-                               disabled=not STORE_PACK)
-            with st.form("upload_form", border=False):
-                store_files = st.file_uploader(
-                    "Your files", type=["csv", "zip", *knowledge.ALLOWED_TYPES],
-                    accept_multiple_files=True, label_visibility="collapsed")
-                use_upload = st.form_submit_button("Use this data", width="stretch")
-            if use_upload:
-                if not store_files:
-                    st.error("Please choose your files first.")
-                else:
-                    sorted_files = knowledge.sort_store_files(
-                        [(f.name, f.getvalue()) for f in store_files])
-                    for msg in sorted_files["problems"]:
-                        st.error(msg)
-                    if sorted_files["sales"] is None:
-                        if sorted_files["documents"] and not sorted_files["problems"]:
-                            USER_DOCS.update(sorted_files["documents"])
-                            st.rerun()
-                        st.error("No sales file was found. A sales CSV needs a 'date' column "
-                                 "(plus product and units).")
-                    elif not sorted_files["problems"]:
-                        sales_name, sales_raw = sorted_files["sales"]
-                        stock_raw = sorted_files["stock"][1] if sorted_files["stock"] else None
-                        try:
-                            new_base, new_sales, notes = model.prepare_uploaded_data(sales_raw, stock_raw)
-                        except model.InputError as err:
-                            st.error(str(err))
-                        except Exception as err:   # unreadable values, wrong encoding, ...
-                            st.error(f"Could not read the file: {err}")
-                        else:
-                            label = (store_files[0].name if len(store_files) == 1
-                                     and store_files[0].name.lower().endswith(".zip") else sales_name)
-                            st.session_state.custom_data = {
-                                "base": new_base, "sales": new_sales, "notes": notes,
-                                "label": label, "version": model.MODEL_VERSION,
-                                "stock_note": ("Current stock comes from the user's stock file."
-                                               if stock_raw is not None else
-                                               "No stock file: stock is estimated as 10 days of "
-                                               "recent sales, not real stock."),
-                            }
-                            USER_DOCS.update(sorted_files["documents"])
-                            st.session_state.assumptions = model.DEFAULT_ASSUMPTIONS
-                            st.session_state.pop("messages", None)   # new products, new chat
-                            st.rerun()
+            sales_line, stock_line = ("H&M sample, 18 products, 365 days",
+                                      "Simulated (H&M publishes no stock)")
         else:
-            st.success(f"Using your data: **{custom['label']}**, {N_PRODUCTS} products, "
-                       f"{len(sales_df)} days.")
+            sales_line = f"{custom['label']}, {N_PRODUCTS} products, {len(sales_df)} days"
+            stock_line = ("From your stock file" if "stock file" in custom["stock_note"]
+                          and "No stock file" not in custom["stock_note"]
+                          else "Estimated: 10 days of recent sales")
+        docs_line = (f"{len(USER_DOCS)} of yours + the Stock Pilot guide" if USER_DOCS
+                     else "Only the built-in Stock Pilot guide")
+        st.markdown(
+            '<div class="files-card">'
+            f'<div class="files-cell"><p class="files-label">Sales</p><p class="files-value">{sales_line}</p></div>'
+            f'<div class="files-cell"><p class="files-label">Stock</p><p class="files-value">{stock_line}</p></div>'
+            f'<div class="files-cell"><p class="files-label">Documents</p><p class="files-value">{docs_line}</p></div>'
+            '</div>', unsafe_allow_html=True)
+
+        with st.form("upload_form", border=False, clear_on_submit=True):
+            store_files = st.file_uploader(
+                "Drop your files here: sales CSV, stock CSV, documents (.txt, .md, .pdf) or one .zip",
+                type=["csv", "zip", *knowledge.ALLOWED_TYPES], accept_multiple_files=True)
+            b_use, b_try = st.columns(2)
+            use_upload = b_use.form_submit_button("Use these files", width="stretch", type="primary")
+            try_pack = b_try.form_submit_button("Try the example store pack", width="stretch",
+                                                disabled=not STORE_PACK)
+
+        uploads = []
+        if use_upload:
+            uploads = [(f.name, f.getvalue()) for f in (store_files or [])]
+            if not uploads:
+                st.error("Please choose your files first.")
+        if try_pack:
+            uploads = [("example_store_pack.zip", STORE_PACK)]
+        if uploads:
+            found = knowledge.sort_store_files(uploads)
+            for msg in found["problems"]:
+                st.error(msg)
+            if found["stock"] is not None and found["sales"] is None:
+                st.error("A stock file needs a sales file with it (a CSV with date, product and "
+                         "units columns).")
+            elif not found["problems"]:
+                if found["sales"] is not None:
+                    sales_name, sales_raw = found["sales"]
+                    stock_raw = found["stock"][1] if found["stock"] else None
+                    try:
+                        new_base, new_sales, notes = model.prepare_uploaded_data(sales_raw, stock_raw)
+                    except model.InputError as err:
+                        st.error(str(err))
+                        found = None
+                    except Exception as err:   # unreadable values, wrong encoding, ...
+                        st.error(f"Could not read the file: {err}")
+                        found = None
+                    else:
+                        label = (uploads[0][0] if len(uploads) == 1
+                                 and uploads[0][0].lower().endswith(".zip") else sales_name)
+                        st.session_state.custom_data = {
+                            "base": new_base, "sales": new_sales, "notes": notes,
+                            "label": label, "version": model.MODEL_VERSION,
+                            "stock_note": ("Current stock comes from the user's stock file."
+                                           if stock_raw is not None else
+                                           "No stock file: stock is estimated as 10 days of "
+                                           "recent sales, not real stock."),
+                        }
+                        st.session_state.assumptions = model.DEFAULT_ASSUMPTIONS
+                        st.session_state.pop("messages", None)   # new products, new chat
+                if found is not None:
+                    if len(USER_DOCS) + len(set(found["documents"]) - set(USER_DOCS)) > knowledge.MAX_DOCUMENTS:
+                        st.error(f"You can keep up to {knowledge.MAX_DOCUMENTS} documents. "
+                                 "Remove one first.")
+                    else:
+                        USER_DOCS.update(found["documents"])
+                        st.rerun()
+
+        # Documents Stock Pilot can search, each with a Remove button.
+        if USER_DOCS:
+            for name in list(USER_DOCS):
+                n_pass = sum(1 for p in KNOWLEDGE.passages if p.source == name)
+                c1, c2 = st.columns([4, 1], vertical_alignment="center")
+                c1.markdown(f"**{name}** · {n_pass} passage{'s' if n_pass != 1 else ''} Stock Pilot can search")
+                if c2.button("Remove", key=f"rm_doc_{name}", width="stretch", type="tertiary"):
+                    USER_DOCS.pop(name, None)
+                    st.rerun()
+            if any(name.startswith("example_") for name in USER_DOCS):
+                st.caption("The example document is invented for testing. It is not real H&M terms.")
+        if not USING_SAMPLE:
             for note in custom["notes"]:
                 st.caption(note)
             if st.button("Back to the H&M sample data", width="stretch"):
@@ -1079,53 +1098,32 @@ with dashboard_col:
                 st.session_state.assumptions = model.DEFAULT_ASSUMPTIONS
                 st.session_state.pop("messages", None)
                 st.rerun()
+        st.caption("Files reset when the page reloads. Keep them in one .zip to load everything "
+                   "again in one step.")
 
-        # Upload documents for Stock Pilot to search (RAG).
-        st.divider()
-        st.markdown("**Your documents** (Stock Pilot can search them)")
-        st.caption("Upload supplier terms, contracts or store policies as .txt, .md or .pdf files "
-                   f"(up to {knowledge.MAX_DOCUMENTS}, 2 MB each). Stock Pilot finds the passages that "
-                   "match a question and answers from them, naming the source. It always has the "
-                   "built-in Stock Pilot guide, which explains the models and the data.")
-        with st.form("doc_form", border=False, clear_on_submit=True):
-            doc_files = st.file_uploader("Documents", type=list(knowledge.ALLOWED_TYPES),
-                                         accept_multiple_files=True, label_visibility="collapsed")
-            d1, d2 = st.columns(2)
-            add_docs = d1.form_submit_button("Add documents", width="stretch")
-            add_example = d2.form_submit_button("Try the example document", width="stretch",
-                                                disabled=not SAMPLE_DOC)
-        new_docs = [(f.name, f.getvalue()) for f in (doc_files or [])] if add_docs else []
-        if add_example:
-            new_docs = [("example_supplier_terms.md", SAMPLE_DOC)]
-        if add_docs and not new_docs:
-            st.error("Please choose a document first.")
-        if new_docs:
-            problems = []
-            for name, data in new_docs:
-                if name not in USER_DOCS and len(USER_DOCS) >= knowledge.MAX_DOCUMENTS:
-                    problems.append(f"{name}: you can add up to {knowledge.MAX_DOCUMENTS} documents.")
-                    continue
-                try:
-                    USER_DOCS[name] = knowledge.read_document(name, data)
-                except knowledge.DocumentError as err:
-                    problems.append(str(err))
-            for msg in problems:
-                st.error(msg)
-            if len(problems) < len(new_docs):
-                st.rerun()
-        if USER_DOCS:
-            for name, text in list(USER_DOCS.items()):
-                n_pass = sum(1 for p in KNOWLEDGE.passages if p.source == name)
-                c1, c2 = st.columns([4, 1], vertical_alignment="center")
-                c1.markdown(f"**{name}** · {n_pass} passages")
-                if c2.button("Remove", key=f"rm_doc_{name}", width="stretch"):
-                    USER_DOCS.pop(name, None)
-                    st.rerun()
-            if any(name.startswith("example_") for name in USER_DOCS):
-                st.caption("The example document is invented for testing. It is not real H&M terms.")
-            st.caption("Documents reset when the page reloads, like uploaded data.")
-        else:
-            st.caption("No documents yet. Stock Pilot searches only the built-in guide.")
+        with st.expander("What files can I upload? (templates and examples)"):
+            st.markdown("**Sales** (needed for new data): a CSV with one row per product per day, "
+                        "at least 60 days. Columns: `date`, `product`, `units`.")
+            st.dataframe(pd.DataFrame({"date": ["2020-05-26", "2020-05-26", "2020-05-27"],
+                                       "product": ["Brit Baby Tee", "Lucy blouse", "Brit Baby Tee"],
+                                       "units": [28, 3, 20]}),
+                         hide_index=True, width="stretch")
+            st.markdown("**Stock** (optional): a CSV with units in stock now. Columns: "
+                        "`product`, `current_stock`. Without it, stock is estimated as 10 days "
+                        "of recent sales.")
+            st.markdown("**Documents** (optional): supplier terms, contracts or store policies as "
+                        f".txt, .md or .pdf (up to {knowledge.MAX_DOCUMENTS}, 2 MB each). Stock Pilot "
+                        "searches them and names the source. Documents alone are added to the data "
+                        "you are using now.")
+            st.caption("Column names like item, sku, quantity, qty or stock also work, and extra "
+                       "columns are ignored.")
+            t1, t2, t3 = st.columns(3)
+            t1.download_button("Sales template", SAMPLE_SALES_CSV, "sales_template.csv",
+                               "text/csv", width="stretch")
+            t2.download_button("Stock template", SAMPLE_STOCK_CSV, "stock_template.csv",
+                               "text/csv", width="stretch")
+            t3.download_button("Example pack (.zip)", STORE_PACK, "example_store_pack.zip",
+                               "application/zip", width="stretch", disabled=not STORE_PACK)
 
     if USING_SAMPLE:
         st.caption(
