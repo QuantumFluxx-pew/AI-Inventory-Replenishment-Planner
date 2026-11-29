@@ -40,3 +40,9 @@ Numbers in brackets: how many numbers in the answer were checked against the mod
 
 * **Uploaded data:** the example files in `data/example_upload/` (5 products, 120 days, with stock) were uploaded in Settings. The dashboard showed 3 products to reorder, 2,007 units and $7,172 annual cost, the same orders as the H&M sample for those products. Stock Pilot ranked them correctly (Harrison top 704, Lucy blouse 891, Brit Baby Tee 412), with all 6 numbers checked.
 * **Second forecast model:** asked "Which forecast model is more accurate for the Harrison top?", Stock Pilot answered exponential smoothing, with errors of 7.97 vs 9.26 units/day, matching the model.
+
+## Document search (November 29, 2026)
+
+* **Setup:** on the live app, `data/example_docs/example_supplier_terms.md` was uploaded in the Your Data tab (the H&M sample data stayed loaded). The document is invented for testing.
+* **Question:** "What does the supplier contract say about lead time in December?"
+* **Answer (Gemini):** delivery takes 14 days during the holiday season in November and December, with `example_supplier_terms.md` named as the source. Stock Pilot called `search_documents` once, and the number check passed (1 number, from the document).
