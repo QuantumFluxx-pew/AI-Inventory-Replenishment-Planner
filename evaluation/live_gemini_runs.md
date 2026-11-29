@@ -1,6 +1,6 @@
 # Live AI evaluation: repeated runs
 
-**Date:** November 19, 2026 · **App:** live Streamlit deployment · **Model:** gemini-3.5-flash-lite · **Settings:** defaults (S = $50, H = $2, lead time 7 days, 7-day moving average)
+**Date:** November 19, 2026. **App:** live Streamlit deployment. **Model:** gemini-3.5-flash-lite. **Settings:** defaults (S = $50, H = $2, lead time 7 days, 7-day moving average)
 
 The six demo questions were asked **three times each** (18 answers in total). Before each run the conversation was cleared and the settings were reset to the defaults.
 
@@ -8,7 +8,7 @@ The six demo questions were asked **three times each** (18 answers in total). Be
 
 | Measure | Result |
 | --- | --- |
-| Answers with the expected behaviour | **18 of 18** |
+| Answers with the expected behavior | **18 of 18** |
 | Answers containing numbers | 15 |
 | Numbers checked against the Python model | 82 |
 | Numbers the AI invented (not from the model) | **0** |
