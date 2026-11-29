@@ -194,3 +194,90 @@ def build_knowledge_base(user_documents: dict[str, str] | None = None,
     for name, text in (user_documents or {}).items():
         passages.extend(split_passages(text, name))
     return KnowledgeBase(passages)
+
+
+# ----------------------------------------------------------------------
+# One upload for everything: sales, stock and documents (or one .zip)
+# ----------------------------------------------------------------------
+
+MAX_ZIP_BYTES = 50_000_000
+_SALES_DATE_COLUMNS = {"date", "day"}
+_STOCK_COLUMNS = {"current_stock", "stock", "on_hand", "inventory"}
+
+
+def _unzip(name: str, data: bytes) -> list[tuple[str, bytes]]:
+    import zipfile
+    try:
+        archive = zipfile.ZipFile(io.BytesIO(data))
+    except zipfile.BadZipFile as err:
+        raise DocumentError(f"{name}: the .zip file could not be opened.") from err
+    if sum(i.file_size for i in archive.infolist()) > MAX_ZIP_BYTES:
+        raise DocumentError(f"{name}: the files inside the .zip are larger than 50 MB.")
+    files = []
+    for info in archive.infolist():
+        base = os.path.basename(info.filename)
+        if info.is_dir() or not base or base.startswith(".") or "__MACOSX" in info.filename:
+            continue
+        files.append((base, archive.read(info)))
+    return files
+
+
+def sort_store_files(files: list[tuple[str, bytes]]) -> dict:
+    """Sort uploaded files by what is inside them, so a manager can upload
+    everything at once (or one .zip):
+        * a CSV with a date column           -> sales
+        * a CSV with a stock column          -> current stock
+        * .txt / .md / .pdf                  -> documents for Stock Pilot to search
+    Returns {"sales": (name, DataFrame) | None, "stock": (name, DataFrame) | None,
+             "documents": {name: text}, "problems": [plain-English messages]}.
+    """
+    import pandas as pd
+
+    out = {"sales": None, "stock": None, "documents": {}, "problems": []}
+    queue = list(files)
+    while queue:
+        name, data = queue.pop(0)
+        ext = name.rsplit(".", 1)[-1].lower() if "." in name else ""
+        try:
+            if ext == "zip":
+                queue.extend(_unzip(name, data))
+            elif ext == "csv":
+                try:
+                    frame = pd.read_csv(io.BytesIO(data))
+                except Exception as err:
+                    raise DocumentError(f"{name}: the CSV could not be read ({type(err).__name__}).") from err
+                cols = {str(c).strip().lower() for c in frame.columns}
+                kind = ("sales" if cols & _SALES_DATE_COLUMNS
+                        else "stock" if cols & _STOCK_COLUMNS else None)
+                if kind is None:
+                    raise DocumentError(
+                        f"{name}: not recognised. A sales file needs a 'date' column; a stock "
+                        f"file needs a 'current_stock' column. Columns found: {', '.join(map(str, frame.columns))}.")
+                if out[kind] is not None:
+                    raise DocumentError(f"{name}: more than one {kind} file was uploaded "
+                                        f"(also {out[kind][0]}). Please upload one.")
+                out[kind] = (name, frame)
+            elif ext in ALLOWED_TYPES:
+                if len(out["documents"]) >= MAX_DOCUMENTS:
+                    raise DocumentError(f"{name}: you can add up to {MAX_DOCUMENTS} documents.")
+                out["documents"][name] = read_document(name, data)
+            else:
+                raise DocumentError(f"{name}: use .csv for sales and stock, .txt, .md or .pdf "
+                                    "for documents, or one .zip with all of them.")
+        except DocumentError as err:
+            out["problems"].append(str(err))
+    return out
+
+
+def example_store_pack(folder: str) -> bytes:
+    """A .zip with the example sales, stock and supplier terms files."""
+    import zipfile
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as archive:
+        for sub, name, arcname in [("example_upload", "example_sales.csv", "sales.csv"),
+                                   ("example_upload", "example_stock.csv", "stock.csv"),
+                                   ("example_docs", "example_supplier_terms.md", "example_supplier_terms.md")]:
+            path = os.path.join(folder, sub, name)
+            if os.path.exists(path):
+                archive.write(path, arcname)
+    return buf.getvalue()

@@ -260,6 +260,11 @@ try:
         SAMPLE_DOC = _f.read()
 except OSError:
     SAMPLE_DOC = b""
+try:
+    STORE_PACK = knowledge.example_store_pack(
+        os.path.join(os.path.dirname(os.path.abspath(__file__)), "data"))
+except OSError:
+    STORE_PACK = b""
 SAMPLE_STOCK_CSV = _read_example("example_stock.csv")
 
 # The user may replace the H&M sample with their own sales (Settings tab).
@@ -1013,35 +1018,57 @@ with dashboard_col:
             st.caption("Column names like item, sku, quantity, qty or stock also work, and extra "
                        "columns are ignored. Without a stock file, stock is estimated as 10 days "
                        "of recent sales.")
+            st.markdown("**Upload everything at once**")
+            st.caption("Select your sales CSV, stock CSV and any documents (supplier terms, store "
+                       "policies as .txt, .md or .pdf) together, or put them all in one .zip file. "
+                       "The app sorts them: a CSV with a date column is sales, a CSV with a stock "
+                       "column is stock, and text files are documents for Stock Pilot.")
+            st.download_button("Download an example store pack (.zip)", STORE_PACK,
+                               "example_store_pack.zip", "application/zip", width="stretch",
+                               disabled=not STORE_PACK)
             with st.form("upload_form", border=False):
-                u1, u2 = st.columns(2)
-                sales_file = u1.file_uploader("Sales CSV", type="csv")
-                stock_file = u2.file_uploader("Stock CSV (optional)", type="csv")
+                store_files = st.file_uploader(
+                    "Your files", type=["csv", "zip", *knowledge.ALLOWED_TYPES],
+                    accept_multiple_files=True, label_visibility="collapsed")
                 use_upload = st.form_submit_button("Use this data", width="stretch")
             if use_upload:
-                if sales_file is None:
-                    st.error("Please choose a sales CSV first.")
+                if not store_files:
+                    st.error("Please choose your files first.")
                 else:
-                    try:
-                        sales_raw = pd.read_csv(sales_file)
-                        stock_raw = pd.read_csv(stock_file) if stock_file is not None else None
-                        new_base, new_sales, notes = model.prepare_uploaded_data(sales_raw, stock_raw)
-                    except model.InputError as err:
-                        st.error(str(err))
-                    except Exception as err:   # unreadable file, wrong encoding, ...
-                        st.error(f"Could not read the file: {err}")
-                    else:
-                        st.session_state.custom_data = {
-                            "base": new_base, "sales": new_sales, "notes": notes,
-                            "label": sales_file.name, "version": model.MODEL_VERSION,
-                            "stock_note": ("Current stock comes from the user's stock file."
-                                           if stock_file is not None else
-                                           "No stock file: stock is estimated as 10 days of "
-                                           "recent sales, not real stock."),
-                        }
-                        st.session_state.assumptions = model.DEFAULT_ASSUMPTIONS
-                        st.session_state.pop("messages", None)   # new products, new chat
-                        st.rerun()
+                    sorted_files = knowledge.sort_store_files(
+                        [(f.name, f.getvalue()) for f in store_files])
+                    for msg in sorted_files["problems"]:
+                        st.error(msg)
+                    if sorted_files["sales"] is None:
+                        if sorted_files["documents"] and not sorted_files["problems"]:
+                            USER_DOCS.update(sorted_files["documents"])
+                            st.rerun()
+                        st.error("No sales file was found. A sales CSV needs a 'date' column "
+                                 "(plus product and units).")
+                    elif not sorted_files["problems"]:
+                        sales_name, sales_raw = sorted_files["sales"]
+                        stock_raw = sorted_files["stock"][1] if sorted_files["stock"] else None
+                        try:
+                            new_base, new_sales, notes = model.prepare_uploaded_data(sales_raw, stock_raw)
+                        except model.InputError as err:
+                            st.error(str(err))
+                        except Exception as err:   # unreadable values, wrong encoding, ...
+                            st.error(f"Could not read the file: {err}")
+                        else:
+                            label = (store_files[0].name if len(store_files) == 1
+                                     and store_files[0].name.lower().endswith(".zip") else sales_name)
+                            st.session_state.custom_data = {
+                                "base": new_base, "sales": new_sales, "notes": notes,
+                                "label": label, "version": model.MODEL_VERSION,
+                                "stock_note": ("Current stock comes from the user's stock file."
+                                               if stock_raw is not None else
+                                               "No stock file: stock is estimated as 10 days of "
+                                               "recent sales, not real stock."),
+                            }
+                            USER_DOCS.update(sorted_files["documents"])
+                            st.session_state.assumptions = model.DEFAULT_ASSUMPTIONS
+                            st.session_state.pop("messages", None)   # new products, new chat
+                            st.rerun()
         else:
             st.success(f"Using your data: **{custom['label']}**, {N_PRODUCTS} products, "
                        f"{len(sales_df)} days.")

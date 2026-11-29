@@ -512,3 +512,21 @@ def test_rag_reads_and_rejects_documents():
     passages = knowledge.split_passages(long_text, "policy.md")
     assert len(passages) > 1 and all(len(p.text) <= knowledge.MAX_PASSAGE_CHARS * 1.5 for p in passages)
     assert all(p.section == "Policy" for p in passages)
+
+
+def test_upload_everything_at_once():
+    """One upload (or one .zip) is sorted into sales, stock and documents,
+    and the sales and stock files then work with the models."""
+    import knowledge
+    data = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data")
+    pack = knowledge.sort_store_files([("store.zip", knowledge.example_store_pack(data))])
+    assert pack["problems"] == []
+    assert pack["sales"][0] == "sales.csv" and pack["stock"][0] == "stock.csv"
+    assert list(pack["documents"]) == ["example_supplier_terms.md"]
+    products, sales_wide, _ = m.prepare_uploaded_data(pack["sales"][1], pack["stock"][1])
+    assert len(products) > 0 and len(sales_wide) >= m.MIN_UPLOAD_DAYS
+    # Separate files work too, and an unknown file is explained, not guessed.
+    loose = knowledge.sort_store_files([("notes.txt", b"Deliveries arrive on Mondays and Thursdays."),
+                                        ("other.csv", b"a,b\n1,2\n"), ("photo.png", b"x")])
+    assert "notes.txt" in loose["documents"] and loose["sales"] is None
+    assert len(loose["problems"]) == 2

@@ -9,7 +9,7 @@ An agentic AI assistant that helps a store manager decide **what to reorder, how
 
 * **Dashboard (left):** KPIs; stock vs. reorder point, days of cover and order charts; a product table with photos; and, for any product, its photo, the step-by-step calculation, and 90 days of sales plotted against the forecast.
 * **Stock Pilot (right):** the AI inventory agent chat (type, or ask by voice with the microphone: Gemini writes the question down, then it is answered like a typed one); answers questions in plain English, such as *"Which products should I prioritize?"*, *"Why does Lucy blouse need replenishment?"* or *"What if demand increases by 20%?"*. When it talks about a product, it shows its photo.
-* **Your own data:** in **Settings → Use your own data**, upload a sales CSV (`date, product, units`) and optionally a stock CSV (`product, current_stock`). The same models and the AI agent then work on your products. Example files are in `data/example_upload/`.
+* **Your own data, in one upload:** in **Settings → Use your own data**, upload a sales CSV (`date, product, units`), an optional stock CSV (`product, current_stock`) and any documents together, or all of them in one .zip file. The app sorts them by their contents: a CSV with a date column is sales, a CSV with a stock column is stock, and .txt/.md/.pdf files are documents. The same models and the AI agent then work on your products. Example files are in `data/example_upload/`, and the app offers an example store pack (.zip).
 * **Stock runway on each reorder card:** a bar shows how many days the stock lasts against the delivery lead time, with the days short and the units of sales at risk (demand during the lead time that current stock cannot cover).
 * **Explore the models (Settings):** one-click scenarios (Holiday rush, Supplier delay, Cheaper ordering, Play it safe), what-if sliders that preview the plan before applying it, the EOQ cost curve for any product, the safety stock trade-off (extra holding cost per service level), and a side-by-side comparison of up to 4 saved scenarios.
 * **Your documents (small RAG):** in **Settings → Your documents**, upload supplier terms, contracts or store policies (.txt, .md or .pdf). Stock Pilot searches them, plus a built-in guide to the models and data, and answers from the matching passages, naming the source. An example document (invented for testing) is in `data/example_docs/`.
@@ -80,7 +80,7 @@ The agent **asks for missing inputs** ("increase demand by how much?") instead o
 | `app.py` | Streamlit interface (dashboard + chat) |
 | `inventory_model.py` | All calculations: SMA, MAE, EOQ, ROP, safety stock, validation, product lookup |
 | `agent.py` | Gemini tool-calling agent, tool definitions, offline fallback |
-| `knowledge.py` | Document search (RAG): reads .txt/.md/.pdf, splits them into passages, BM25 keyword search |
+| `knowledge.py` | Document search (RAG): reads .txt/.md/.pdf, splits them into passages, BM25 keyword search; sorts a one-step upload (or .zip) into sales, stock and documents |
 | `docs/stock_pilot_guide.md` | Built-in guide Stock Pilot searches: models, data, assumptions |
 | `data/example_docs/` | Example supplier terms for the document upload (invented for testing) |
 | `data/products.csv` | 18 products: name, type, colour, description, simulated stock |
@@ -91,7 +91,7 @@ The agent **asks for missing inputs** ("increase demand by how much?") instead o
 | `notebooks/…HM.ipynb` | Colab notebook: the full model walk-through with tests |
 | `evaluation/live_gemini_runs.md` | Live AI evaluation: the 6 demo questions asked 3 times each |
 | `data/example_upload/` | Example sales and stock files for the upload feature |
-| `tests/test_inventory.py` | 52 automated tests |
+| `tests/test_inventory.py` | 53 automated tests |
 | `.streamlit/config.toml` | Forces the light theme |
 
 ## Run it on your computer
@@ -112,7 +112,7 @@ To enable the AI agent locally, copy `.streamlit/secrets.toml.example` to `.stre
 3. **Look at one product:** the **Product Details** tab shows its photo, the step-by-step calculation (forecast, EOQ, reorder point, decision, annual cost) and 90 days of sales against both forecasts.
 4. **Ask Stock Pilot:** type a question such as *"Which products should I prioritize?"* or *"What if demand increases by 20%?"*. If something is missing, it asks you. Open **Tools used** under an answer to see which Python tool produced the numbers.
 5. **Change the inputs:** in **Settings**, change the ordering cost, holding cost, lead time, demand change, safety stock or forecast model, then click **Recalculate**. Or ask Stock Pilot, for example *"Change lead time to 14 days"*. Click **Reset to defaults** to go back.
-6. **Use your own data:** in **Settings → Use your own data**, download the sales and stock templates, fill them in, upload them and click **Use this data**. Click **Back to the H&M sample data** to return.
+6. **Use your own data:** in **Settings → Use your own data**, download the sales and stock templates and fill them in. Upload them together with any documents (or one .zip with everything) and click **Use this data**. Click **Back to the H&M sample data** to return.
 7. **Add your documents:** in **Settings → Your documents**, upload supplier terms or store policies (or click **Try the example document**), then ask, for example, *"What do my documents say about the minimum order?"*. The sources are listed under the answer.
 
 ## Turn on the AI agent on Streamlit Cloud
@@ -143,7 +143,7 @@ The tests check the following:
   * demand +20%: 9 products, 5,962 units
   * lead time 14 days: all 18 products
 * **Validation:** negative lead time, zero cost, text instead of numbers, unsupported service level or window, unknown or ambiguous product.
-* **Document search (RAG):** the right passage comes first (minimum order, 7-day window, holiday lead time), an unrelated question finds nothing, unsupported or empty files are rejected, and the H&M-only guide sections are left out for uploaded data.
+* **Document search (RAG):** the right passage comes first (minimum order, 7-day window, holiday lead time), an unrelated question finds nothing, unsupported or empty files are rejected, and the H&M-only guide sections are left out for uploaded data. A one-step upload (or .zip) is sorted into sales, stock and documents, and an unknown file is explained, not guessed.
 * **Agent tools:** what-ifs don't change the dashboard, `update_assumptions` does, and the assistant asks for a missing percentage instead of guessing.
 
 ## Demo script (follows the assignment's six steps)
