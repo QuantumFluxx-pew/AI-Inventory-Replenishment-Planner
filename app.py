@@ -164,7 +164,8 @@ st.markdown("""
 
     /* Darker gray text, so it shows on projectors */
     [data-testid="stCaptionContainer"], [data-testid="stCaptionContainer"] p,
-    .stCaption, .stCaption p { color: #3a3a38 !important; }
+    .stCaption, .stCaption p { color: #3a3a38 !important; opacity: 1 !important; }
+    [data-testid="stCaptionContainer"] { opacity: 1 !important; }
     [data-testid="stFileUploaderDropzoneInstructions"] span,
     [data-testid="stFileUploaderDropzoneInstructions"] small { color: #3a3a38 !important; }
 
