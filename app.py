@@ -829,14 +829,12 @@ with dashboard_col:
             st.session_state.assumptions = model.DEFAULT_ASSUMPTIONS
             st.rerun()
 
-        # Results for the current settings, right under the form, so the effect
-        # of Recalculate is visible without scrolling back up.
-        st.markdown(f"**Results with these settings** (all {N_PRODUCTS} products)")
+        # What the changed settings do, compared with the defaults, in one line.
+        # (The totals themselves are in the cards at the top, the list in Overview.)
         all_summary = model.summarize(plan)
-        modified = assumptions != model.DEFAULT_ASSUMPTIONS
-        if modified:
-            # Only the settings that differ from the defaults, as "old → new".
+        if assumptions != model.DEFAULT_ASSUMPTIONS:
             d = model.DEFAULT_ASSUMPTIONS
+            base_summary = model.summarize(model.calculate_plan(base_df, d))
             fields = [
                 ("Ordering cost", d.ordering_cost, assumptions.ordering_cost, "${:g}"),
                 ("Holding cost", d.holding_cost, assumptions.holding_cost, "${:g}"),
@@ -850,93 +848,32 @@ with dashboard_col:
                                model.FORECAST_MODEL_NAMES[assumptions.forecast_model], "{}"))
             changes = [f"{name} <b>{fmt.format(old)} → {fmt.format(new)}</b>"
                        for name, old, new, fmt in fields if old != new]
+            results = [
+                ("Need reorder", base_summary["need_reorder"], all_summary["need_reorder"], "{:,}"),
+                ("Units to order", base_summary["recommended_order_units"],
+                 all_summary["recommended_order_units"], "{:,}"),
+                ("Annual cost", base_summary["total_annual_policy_cost"],
+                 all_summary["total_annual_policy_cost"], "${:,.0f}"),
+            ]
+            effects = [f"{name} <b>{fmt.format(old)} → {fmt.format(new)}</b>"
+                       for name, old, new, fmt in results]
             st.markdown(
                 '<p class="settings-changed">Changed from default: '
-                + " &nbsp;·&nbsp; ".join(changes) + "</p>",
+                + " &nbsp;·&nbsp; ".join(changes) + "<br>Result: "
+                + " &nbsp;·&nbsp; ".join(effects) + "</p>",
                 unsafe_allow_html=True)
-            base_summary = model.summarize(model.calculate_plan(base_df, d))
-
-        def _delta(key):
-            # Difference from the default results, shown under each number.
-            if not modified:
-                return None
-            diff = all_summary[key] - base_summary[key]
-            return f"{diff:+,} vs. default" if diff else "same as default"
-
-        # Two rows of two, so the dollar amount is never cut off.
-        r1, r2 = st.columns(2)
-        r3, r4 = st.columns(2)
-        r1.metric("Need Reorder", all_summary["need_reorder"],
-                  delta=_delta("need_reorder"), delta_color="off")
-        r2.metric("Sufficient Stock", all_summary["sufficient_stock"],
-                  delta=_delta("sufficient_stock"), delta_color="off")
-        r3.metric("Units to Order", f"{all_summary['recommended_order_units']:,}",
-                  delta=_delta("recommended_order_units"), delta_color="off")
-        cost_delta = None
-        if modified:
-            diff = all_summary["total_annual_policy_cost"] - base_summary["total_annual_policy_cost"]
-            cost_delta = (f"{'+' if diff >= 0 else '-'}${abs(diff):,.0f} vs. default"
-                          if round(diff) else "same as default")
-        r4.metric("Annual Cost", f"${all_summary['total_annual_policy_cost']:,.0f}",
-                  delta=cost_delta, delta_color="off",
-                  help=f"Yearly ordering + holding cost of the EOQ policy for all {N_PRODUCTS} products.")
-        if modified:
-            st.caption("Click **Reset to defaults** to go back to the baseline.")
-        to_order = plan[plan["Status"] == "Reorder"].sort_values("Days_of_Cover")
-        if to_order.empty:
-            st.success("No product needs reordering with these settings.")
-        else:
-            st.dataframe(
-                to_order[["Name", "Days_of_Cover", "Current_Stock", "ROP", "Order_Quantity"]],
-                hide_index=True, width="stretch",
-                column_config={
-                    "Name": "Product to reorder",
-                    "Days_of_Cover": st.column_config.NumberColumn("Days of stock left", format="%.1f"),
-                    "Current_Stock": "Stock",
-                    "ROP": "Reorder point",
-                    "Order_Quantity": st.column_config.NumberColumn("Order (EOQ)", format="localized"),
-                },
-            )
+            st.caption("The cards at the top and every tab use these settings. "
+                       "Click **Reset to defaults** to go back.")
 
         # Explore: interactive views of the same models.
         st.divider()
         st.markdown("**Explore the models**")
         explore = st.segmented_control(
-            "Explore", ["What-if sliders", "EOQ cost curve", "Safety stock", "Compare scenarios"],
-            default="What-if sliders", label_visibility="collapsed",
-            key="explore_view") or "What-if sliders"
+            "Explore", ["EOQ cost curve", "Safety stock", "Compare scenarios"],
+            default="EOQ cost curve", label_visibility="collapsed",
+            key="explore_view") or "EOQ cost curve"
 
-        if explore == "What-if sliders":
-            st.caption("Move the sliders to preview the plan. Nothing changes until you click "
-                       "**Apply to dashboard**.")
-            s1, s2 = st.columns(2)
-            wi_demand = s1.slider("Demand change (%)", -50.0, 100.0, step=5.0, format="%+.0f%%",
-                                  value=float(min(max(assumptions.demand_change_pct, -50), 100)))
-            wi_lead = s2.slider("Lead time (days)", 1.0, 30.0, step=1.0, format="%.0f days",
-                                value=float(min(max(assumptions.lead_time_days, 1), 30)))
-            preview_a = replace(assumptions, demand_change_pct=wi_demand, lead_time_days=wi_lead)
-            preview = model.summarize(model.calculate_plan(base_df, preview_a))
-
-            def _vs(key, money=False):
-                diff = preview[key] - all_summary[key]
-                if not round(diff):
-                    return None
-                if money:
-                    return f"{'+' if diff > 0 else '-'}${abs(diff):,.0f} vs. now"
-                return f"{diff:+,} vs. now"
-
-            p1, p2, p3 = st.columns(3)
-            p1.metric("Need Reorder", preview["need_reorder"], delta=_vs("need_reorder"),
-                      delta_color="off")
-            p2.metric("Units to Order", f"{preview['recommended_order_units']:,}",
-                      delta=_vs("recommended_order_units"), delta_color="off")
-            p3.metric("Annual Cost", f"${preview['total_annual_policy_cost']:,.0f}",
-                      delta=_vs("total_annual_policy_cost", money=True), delta_color="off")
-            if preview_a != assumptions and st.button("Apply to dashboard", width="stretch"):
-                st.session_state.assumptions = preview_a
-                st.rerun()
-
-        elif explore == "EOQ cost curve":
+        if explore == "EOQ cost curve":
             st.caption("Bigger orders mean fewer orders (ordering cost falls) but more stock on "
                        "the shelf (holding cost rises). The total is lowest where the two meet: "
                        "that order size is the EOQ.")
@@ -979,8 +916,8 @@ with dashboard_col:
             st.markdown("A **scenario** is a snapshot of all the settings and their results. "
                         "Save up to 4 scenarios (A, B, C and D) and compare them in one table.")
             st.markdown(
-                '<p class="files-step"><span>1</span>Change any setting: in the form above, with a '
-                'Quick scenario, or with the What-if sliders (then click Apply to dashboard).</p>'
+                '<p class="files-step"><span>1</span>Change the settings: with a Quick scenario, '
+                'or in the form above (then click Recalculate).</p>'
                 '<p class="files-step"><span>2</span>Click <b>Save this scenario</b>.</p>'
                 '<p class="files-step"><span>3</span>Change a setting again and save again.</p>',
                 unsafe_allow_html=True)
