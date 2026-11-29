@@ -951,7 +951,8 @@ with dashboard_col:
             c_hold = r["EOQ"] / 2 * assumptions.holding_cost
             st.caption(f"At the EOQ of {int(r['EOQ']):,} units: ordering ${c_ord:,.2f} + holding "
                        f"${c_hold:,.2f} = ${r['Annual_Cost']:,.2f} a year. Change the ordering or "
-                       "holding cost above and the curve moves.")
+                       "holding cost above and the curve moves. To compare costs, save each "
+                       "setting in **Compare scenarios**.")
 
         elif explore == "Safety stock":
             st.caption("Safety stock is extra stock for days when sales are higher than the "
@@ -971,31 +972,59 @@ with dashboard_col:
                     "Need_Reorder": "Products to reorder",
                 })
             st.caption("Uses the current lead time and holding cost. To use a service level, "
-                       "pick it in the form above and click **Recalculate**.")
+                       "pick it in the form above and click **Recalculate**. To compare service "
+                       "levels, save each one in **Compare scenarios**.")
 
         else:
-            st.caption("Save the current settings as a scenario, change the settings, save "
-                       "again, and compare them side by side (up to 4).")
+            st.markdown("A **scenario** is a snapshot of all the settings and their results. "
+                        "Save up to 4 scenarios (A, B, C and D) and compare them in one table.")
+            st.markdown(
+                '<p class="files-step"><span>1</span>Change any setting: in the form above, with a '
+                'Quick scenario, or with the What-if sliders (then click Apply to dashboard).</p>'
+                '<p class="files-step"><span>2</span>Click <b>Save this scenario</b>.</p>'
+                '<p class="files-step"><span>3</span>Change a setting again and save again.</p>',
+                unsafe_allow_html=True)
+            st.caption("Settings you can change: ordering cost, holding cost, lead time, demand "
+                       "change, safety stock service level, forecast window and forecast model. "
+                       "Units to order come from the EOQ, so changing a cost changes them; the "
+                       "safety stock columns change with the service level.")
             saved = st.session_state.setdefault("saved_scenarios", [])
             b_save, b_clear = st.columns(2)
-            if b_save.button("Save current settings", width="stretch", disabled=len(saved) >= 4):
+            if b_save.button(f"Save this scenario ({len(saved)} of 4 saved)", width="stretch",
+                             disabled=len(saved) >= 4):
+                safety_units = float(plan["Safety_Stock"].sum())
                 saved.append({
                     "Scenario": "ABCD"[len(saved)],
-                    "Settings": ", ".join(describe_changes(assumptions)) or "Default settings",
-                    "Products to reorder": all_summary["need_reorder"],
+                    "Changed": ", ".join(describe_changes(assumptions)) or "Nothing (default settings)",
+                    "Reorder": all_summary["need_reorder"],
                     "Units to order": all_summary["recommended_order_units"],
                     "Annual cost": all_summary["total_annual_policy_cost"],
+                    "Safety stock": round(safety_units),
+                    "Safety stock cost": round(safety_units * assumptions.holding_cost, 2),
+                    "Sales at risk": int(plan["Units_At_Risk"].sum()),
                 })
+                st.rerun()
             if b_clear.button("Clear saved scenarios", width="stretch", disabled=not saved):
                 saved.clear()
+                st.rerun()
             if saved:
                 st.dataframe(pd.DataFrame(saved), hide_index=True, width="stretch",
                              column_config={
                                  "Units to order": st.column_config.NumberColumn(format="localized"),
                                  "Annual cost": st.column_config.NumberColumn(format="dollar"),
+                                 "Reorder": st.column_config.NumberColumn(help="Products that need reordering"),
+                                 "Safety stock": st.column_config.NumberColumn(
+                                     format="localized", help="Extra units held as a buffer"),
+                                 "Safety stock cost": st.column_config.NumberColumn(
+                                     format="dollar", help="Extra holding cost per year for the safety stock"),
+                                 "Sales at risk": st.column_config.NumberColumn(
+                                     format="localized", help="Demand during the lead time that current stock cannot cover"),
                              })
+                st.caption("Reorder = products to reorder. Annual cost = ordering + holding cost of "
+                           "the EOQ orders; safety stock cost is extra, on top of it. Safety stock "
+                           "and sales at risk are in units.")
             else:
-                st.info("No saved scenarios yet. Click **Save current settings** to start.")
+                st.info("No saved scenarios yet. Click **Save this scenario** to save the current settings as A.")
 
     # Your Data tab: use your own store's data. ONE upload for sales, stock and documents.
     with tab_data:
