@@ -147,16 +147,18 @@ st.markdown("""
     .stFormSubmitButton button[kind="primaryFormSubmit"] { background: #111; color: #fff; border-color: #111; }
     .stFormSubmitButton button[kind="primaryFormSubmit"]:hover { background: #d0021b; border-color: #d0021b; }
 
-    /* Your store's files */
+    /* Use your own store's data */
     .files-title { font-size: 1.05rem; font-weight: 700; margin: 0; }
-    .files-card { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid #111;
-                  margin: 4px 0 14px 0; background: #fff; }
-    .files-cell { padding: 10px 14px; border-left: 4px solid #d0021b; }
-    .files-cell + .files-cell { border-left: 4px solid #111; }
-    .files-cell + .files-cell + .files-cell { border-left: 4px solid #8c8c8c; }
-    .files-label { font-size: 0.7rem; letter-spacing: 0.14em; text-transform: uppercase;
-                   color: #555; margin: 0 0 2px 0; font-weight: 700; }
-    .files-value { font-size: 0.88rem; margin: 0; color: #111; line-height: 1.35; }
+    .faq-title { margin-top: 1.2rem; }
+    .files-step { font-size: 0.92rem; margin: 10px 0 6px 0; display: flex; gap: 10px; align-items: center; }
+    .files-step span { background: #d0021b; color: #fff; font-weight: 700; width: 24px; height: 24px;
+                       flex: 0 0 24px; display: inline-flex; align-items: center; justify-content: center;
+                       font-size: 0.8rem; }
+    .files-card { border: 1px solid #111; border-left: 4px solid #d0021b; background: #faf9f6;
+                  padding: 12px 16px; margin: 14px 0 8px 0; }
+    .files-head { font-size: 0.7rem; letter-spacing: 0.14em; text-transform: uppercase;
+                  color: #555; margin: 0 0 6px 0; font-weight: 700; }
+    .files-row { font-size: 0.88rem; margin: 2px 0; color: #111; }
     [data-testid="stFileUploaderDropzone"] { border: 2px dashed #111 !important; border-radius: 0 !important;
                                              background: #faf9f6 !important; }
     .stFormSubmitButton button[kind="primaryFormSubmit"] p { color: #fff; }
@@ -268,11 +270,6 @@ def _read_example(name):
 
 
 SAMPLE_SALES_CSV = _read_example("example_sales.csv")
-try:
-    STORE_PACK = knowledge.example_store_pack(
-        os.path.join(os.path.dirname(os.path.abspath(__file__)), "data"))
-except OSError:
-    STORE_PACK = b""
 SAMPLE_STOCK_CSV = _read_example("example_stock.csv")
 
 # The user may replace the H&M sample with their own sales (Settings tab).
@@ -999,53 +996,42 @@ with dashboard_col:
             else:
                 st.info("No saved scenarios yet. Click **Save current settings** to start.")
 
-        # Your store's files: ONE upload for sales, stock and documents (or one .zip).
+        # Use your own store's data: ONE upload for sales, stock and documents.
         st.divider()
-        st.markdown('<p class="files-title">Your store\'s files</p>', unsafe_allow_html=True)
-        st.caption("One place for everything. Upload your sales, stock and documents together, "
-                   "or all of them in one .zip file, and the app sorts them for you.")
+        st.markdown('<p class="files-title">Use your own store\'s data</p>', unsafe_allow_html=True)
+        st.caption("The app starts with example data from H&M. To plan for your own store, "
+                   "follow these 3 steps.")
 
-        # What is loaded right now: sales, stock, documents.
-        if USING_SAMPLE:
-            sales_line, stock_line = ("H&M sample, 18 products, 365 days",
-                                      "Simulated (H&M publishes no stock)")
-        else:
-            sales_line = f"{custom['label']}, {N_PRODUCTS} products, {len(sales_df)} days"
-            stock_line = ("From your stock file" if "stock file" in custom["stock_note"]
-                          and "No stock file" not in custom["stock_note"]
-                          else "Estimated: 10 days of recent sales")
-        docs_line = (f"{len(USER_DOCS)} of yours + the Stock Pilot guide" if USER_DOCS
-                     else "Only the built-in Stock Pilot guide")
-        st.markdown(
-            '<div class="files-card">'
-            f'<div class="files-cell"><p class="files-label">Sales</p><p class="files-value">{sales_line}</p></div>'
-            f'<div class="files-cell"><p class="files-label">Stock</p><p class="files-value">{stock_line}</p></div>'
-            f'<div class="files-cell"><p class="files-label">Documents</p><p class="files-value">{docs_line}</p></div>'
-            '</div>', unsafe_allow_html=True)
+        st.markdown('<p class="files-step"><span>1</span>Download the templates and fill them in '
+                    'with your store\'s numbers.</p>', unsafe_allow_html=True)
+        t1, t2 = st.columns(2)
+        t1.download_button("Sales template", SAMPLE_SALES_CSV, "sales_template.csv",
+                           "text/csv", width="stretch")
+        t2.download_button("Stock template", SAMPLE_STOCK_CSV, "stock_template.csv",
+                           "text/csv", width="stretch")
 
+        st.markdown('<p class="files-step"><span>2</span>Upload your files: your sales file, '
+                    'your stock file and, if you like, documents such as supplier terms.</p>',
+                    unsafe_allow_html=True)
         with st.form("upload_form", border=False, clear_on_submit=True):
             store_files = st.file_uploader(
-                "Drop your files here: sales CSV, stock CSV, documents (.txt, .md, .pdf) or one .zip",
-                type=["csv", "zip", *knowledge.ALLOWED_TYPES], accept_multiple_files=True)
-            b_use, b_try = st.columns(2)
-            use_upload = b_use.form_submit_button("Use these files", width="stretch", type="primary")
-            try_pack = b_try.form_submit_button("Try the example store pack", width="stretch",
-                                                disabled=not STORE_PACK)
+                "Your files", type=["csv", "zip", *knowledge.ALLOWED_TYPES],
+                accept_multiple_files=True, label_visibility="collapsed")
+            st.markdown('<p class="files-step"><span>3</span>Load them into the app.</p>',
+                        unsafe_allow_html=True)
+            use_upload = st.form_submit_button("Load my files", width="stretch", type="primary")
 
         uploads = []
         if use_upload:
             uploads = [(f.name, f.getvalue()) for f in (store_files or [])]
             if not uploads:
-                st.error("Please choose your files first.")
-        if try_pack:
-            uploads = [("example_store_pack.zip", STORE_PACK)]
+                st.error("Please choose your files in step 2 first.")
         if uploads:
             found = knowledge.sort_store_files(uploads)
             for msg in found["problems"]:
                 st.error(msg)
             if found["stock"] is not None and found["sales"] is None:
-                st.error("A stock file needs a sales file with it (a CSV with date, product and "
-                         "units columns).")
+                st.error("Please upload your sales file together with your stock file.")
             elif not found["problems"]:
                 if found["sales"] is not None:
                     sales_name, sales_raw = found["sales"]
@@ -1079,51 +1065,83 @@ with dashboard_col:
                         USER_DOCS.update(found["documents"])
                         st.rerun()
 
-        # Documents Stock Pilot can search, each with a Remove button.
-        if USER_DOCS:
-            for name in list(USER_DOCS):
-                n_pass = sum(1 for p in KNOWLEDGE.passages if p.source == name)
-                c1, c2 = st.columns([4, 1], vertical_alignment="center")
-                c1.markdown(f"**{name}** · {n_pass} passage{'s' if n_pass != 1 else ''} Stock Pilot can search")
-                if c2.button("Remove", key=f"rm_doc_{name}", width="stretch", type="tertiary"):
-                    USER_DOCS.pop(name, None)
-                    st.rerun()
-            if any(name.startswith("example_") for name in USER_DOCS):
-                st.caption("The example document is invented for testing. It is not real H&M terms.")
+        # What the app is using right now, in plain words.
+        if USING_SAMPLE:
+            sales_line = "Example data from H&M (18 products, 1 year)"
+            stock_line = "Example data (made up, because H&M does not publish stock)"
+        else:
+            sales_line = f"Your file: {custom['label']} ({N_PRODUCTS} products, {len(sales_df)} days)"
+            stock_line = ("Your stock file" if "No stock file" not in custom["stock_note"]
+                          else "Estimated as 10 days of recent sales (no stock file)")
+        docs_line = (", ".join(USER_DOCS) if USER_DOCS else "None yet")
+        st.markdown(
+            '<div class="files-card"><p class="files-head">The app is using now</p>'
+            f'<p class="files-row"><b>Sales:</b> {sales_line}</p>'
+            f'<p class="files-row"><b>Stock:</b> {stock_line}</p>'
+            f'<p class="files-row"><b>Your documents:</b> {docs_line}</p>'
+            '</div>', unsafe_allow_html=True)
+
+        for name in list(USER_DOCS):
+            c1, c2 = st.columns([4, 1], vertical_alignment="center")
+            c1.caption(f"Document: {name}")
+            if c2.button("Remove", key=f"rm_doc_{name}", width="stretch"):
+                USER_DOCS.pop(name, None)
+                st.rerun()
+        if any(name.startswith("example_") for name in USER_DOCS):
+            st.caption("The example document is invented for testing. It is not real H&M terms.")
         if not USING_SAMPLE:
             for note in custom["notes"]:
                 st.caption(note)
-            if st.button("Back to the H&M sample data", width="stretch"):
+            if st.button("Go back to the H&M example data", width="stretch"):
                 st.session_state.custom_data = None
                 st.session_state.assumptions = model.DEFAULT_ASSUMPTIONS
                 st.session_state.pop("messages", None)
                 st.rerun()
-        st.caption("Files reset when the page reloads. Keep them in one .zip to load everything "
-                   "again in one step.")
 
-        with st.expander("What files can I upload? (templates and examples)"):
-            st.markdown("**Sales** (needed for new data): a CSV with one row per product per day, "
-                        "at least 60 days. Columns: `date`, `product`, `units`.")
+        # Frequently asked questions for a new user.
+        st.markdown('<p class="files-title faq-title">Frequently asked questions</p>',
+                    unsafe_allow_html=True)
+        with st.expander("Which files do I need?"):
+            st.markdown("- **Sales file (needed):** how many units of each product you sold each day.\n"
+                        "- **Stock file (optional):** how many units of each product you have now. "
+                        "Without it, the app estimates stock as 10 days of recent sales.\n"
+                        "- **Documents (optional):** supplier terms, contracts or store policies. "
+                        "Stock Pilot can answer questions from them.")
+        with st.expander("What should my sales file look like?"):
+            st.markdown("A CSV file (you can save one from Excel) with one row per product per "
+                        "day and at least 60 days of sales. It needs three columns: the date, "
+                        "the product and the units sold.")
             st.dataframe(pd.DataFrame({"date": ["2020-05-26", "2020-05-26", "2020-05-27"],
                                        "product": ["Brit Baby Tee", "Lucy blouse", "Brit Baby Tee"],
                                        "units": [28, 3, 20]}),
                          hide_index=True, width="stretch")
-            st.markdown("**Stock** (optional): a CSV with units in stock now. Columns: "
-                        "`product`, `current_stock`. Without it, stock is estimated as 10 days "
-                        "of recent sales.")
-            st.markdown("**Documents** (optional): supplier terms, contracts or store policies as "
-                        f".txt, .md or .pdf (up to {knowledge.MAX_DOCUMENTS}, 2 MB each). Stock Pilot "
-                        "searches them and names the source. Documents alone are added to the data "
-                        "you are using now.")
-            st.caption("Column names like item, sku, quantity, qty or stock also work, and extra "
-                       "columns are ignored.")
-            t1, t2, t3 = st.columns(3)
-            t1.download_button("Sales template", SAMPLE_SALES_CSV, "sales_template.csv",
-                               "text/csv", width="stretch")
-            t2.download_button("Stock template", SAMPLE_STOCK_CSV, "stock_template.csv",
-                               "text/csv", width="stretch")
-            t3.download_button("Example pack (.zip)", STORE_PACK, "example_store_pack.zip",
-                               "application/zip", width="stretch", disabled=not STORE_PACK)
+            st.caption("Column names like item, sku, quantity or qty also work, and extra columns "
+                       "are ignored.")
+        with st.expander("What should my stock file look like?"):
+            st.markdown("A CSV file with one row per product and two columns: the product and "
+                        "the units in stock now (`current_stock`).")
+            st.dataframe(pd.DataFrame({"product": ["Brit Baby Tee", "Lucy blouse"],
+                                       "current_stock": [65, 180]}),
+                         hide_index=True, width="stretch")
+        with st.expander("What documents can I add, and what does Stock Pilot do with them?"):
+            st.markdown(f"Text files (.txt, .md) or PDFs, up to {knowledge.MAX_DOCUMENTS} documents "
+                        "of 2 MB each, for example supplier terms or store policies. When you ask "
+                        "a question such as *What is the supplier's minimum order?*, Stock Pilot "
+                        "finds the matching part of your documents, answers from it and names the "
+                        "document. Documents do not change the order calculations by themselves.\n\n"
+                        "You can add documents on their own, even while using the H&M example data.")
+        with st.expander("Can I upload all my files at once?"):
+            st.markdown("Yes. In step 2, select all your files together. You can also put them in "
+                        "one .zip file and upload just that. The app works out which file is "
+                        "which: the file with dates is sales, the file with stock is stock, and "
+                        "text or PDF files are documents.")
+        with st.expander("Is my data saved or shared?"):
+            st.markdown("No. Your files stay only in your open browser session. They are not "
+                        "saved, not shared and not sent to GitHub. They are cleared when you "
+                        "reload or close the page, so keep your files (or one .zip) to load them "
+                        "again next time.")
+        with st.expander("How do I go back to the H&M example data?"):
+            st.markdown("Click **Go back to the H&M example data** above, or reload the page.")
 
     if USING_SAMPLE:
         st.caption(
