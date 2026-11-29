@@ -162,6 +162,17 @@ st.markdown("""
     .chg-arrow { color: #999; }
     .chg-new { color: #d0021b; font-weight: 700; text-align: right; min-width: 4.5em; }
 
+    /* Compare scenarios table */
+    .scn-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; margin: 8px 0 4px 0;
+                 font-family: 'DM Sans', 'Helvetica Neue', Arial, sans-serif; background: #fff; }
+    .scn-table th { text-align: left; font-weight: 600; color: #555; background: #f6f6f4;
+                    border-bottom: 1px solid #111; padding: 8px 10px; }
+    .scn-table td { border-bottom: 1px solid #e5e5e1; padding: 8px 10px; vertical-align: top; }
+    .scn-table th:nth-child(n+3), .scn-table td:nth-child(n+3) { text-align: right; }
+    .scn-table td.best { color: #d0021b; font-weight: 700; }
+    .scn-key { font-size: 0.82rem; color: #4A4A47; margin: 2px 0; }
+    .best-chip { color: #d0021b; font-weight: 700; }
+
     /* Use your own store's data */
     .files-title { font-size: 1.05rem; font-weight: 700; margin: 0; }
     .faq-title { margin-top: 1.2rem; }
@@ -956,27 +967,55 @@ with dashboard_col:
                     "Safety stock": round(safety_units),
                     "Safety stock cost": round(safety_units * assumptions.holding_cost, 2),
                     "Sales at risk": int(plan["Units_At_Risk"].sum()),
+                    "_settings": assumptions,
                 })
                 st.rerun()
             if b_clear.button("Clear saved scenarios", width="stretch", disabled=not saved):
                 saved.clear()
                 st.rerun()
             if saved:
-                st.dataframe(pd.DataFrame(saved), hide_index=True, width="stretch",
-                             column_config={
-                                 "Units to order": st.column_config.NumberColumn(format="localized"),
-                                 "Annual cost": st.column_config.NumberColumn(format="dollar"),
-                                 "Reorder": st.column_config.NumberColumn(help="Products that need reordering"),
-                                 "Safety stock": st.column_config.NumberColumn(
-                                     format="localized", help="Extra units held as a buffer"),
-                                 "Safety stock cost": st.column_config.NumberColumn(
-                                     format="dollar", help="Extra holding cost per year for the safety stock"),
-                                 "Sales at risk": st.column_config.NumberColumn(
-                                     format="localized", help="Demand during the lead time that current stock cannot cover"),
-                             })
-                st.caption("Reorder = products to reorder. Annual cost = ordering + holding cost of "
-                           "the EOQ orders; safety stock cost is extra, on top of it. Safety stock "
-                           "and sales at risk are in units.")
+                # Total yearly cost = ordering + holding (EOQ) + safety stock holding.
+                rows = [{**r, "Total cost": r["Annual cost"] + r.get("Safety stock cost", 0)}
+                        for r in saved]
+                cheapest = min(r["Total cost"] for r in rows)
+                safest = min(r.get("Sales at risk", 0) for r in rows)
+                cols = [("Scenario", "{}"), ("Changed", "{}"), ("Reorder", "{:,}"),
+                        ("Units to order", "{:,}"), ("Total cost", "${:,.0f}"),
+                        ("Safety stock", "{:,}"), ("Sales at risk", "{:,}")]
+                head = "".join(f"<th>{c}</th>" for c, _ in cols)
+                body = ""
+                for r in rows:
+                    cells = ""
+                    for c, fmt in cols:
+                        v = r.get(c, "")
+                        txt = fmt.format(v) if v != "" else ""
+                        if c == "Changed":
+                            txt = "<br>".join(t.strip() for t in str(v).split(","))
+                        best = ((c == "Total cost" and r["Total cost"] == cheapest and len(rows) > 1)
+                                or (c == "Sales at risk" and v == safest and len(rows) > 1))
+                        cells += f'<td class="{"best" if best else ""}">{txt}</td>'
+                    body += f"<tr>{cells}</tr>"
+                st.markdown(f'<table class="scn-table"><tr>{head}</tr>{body}</table>',
+                            unsafe_allow_html=True)
+                st.markdown(
+                    '<p class="scn-key"><span class="best-chip">Red</span> = best in that column: '
+                    'lowest total cost, or fewest sales at risk.</p>', unsafe_allow_html=True)
+                st.caption("Total cost = yearly ordering + holding cost of the orders, plus the "
+                           "cost of holding the safety stock. Reorder = products to reorder. "
+                           "Safety stock and sales at risk are in units. Sales at risk = demand "
+                           "before the next delivery that current stock cannot cover.")
+                use_cols = st.columns(len(rows))
+                for col, r in zip(use_cols, rows):
+                    if "_settings" in r and col.button(f"Use {r['Scenario']}", width="stretch",
+                                                       key=f"use_scn_{r['Scenario']}",
+                                                       help="Apply this scenario's settings to the dashboard"):
+                        st.session_state.assumptions = r["_settings"]
+                        st.rerun()
+                st.markdown("**How to choose:** pick the scenario with the lowest total cost "
+                            "whose sales at risk you can accept. Paying more (for example for "
+                            "safety stock) only makes sense if it protects sales that are worth "
+                            "more. Then click **Use** under it: the dashboard switches to that "
+                            "scenario, and the Overview tab shows what to order, product by product.")
             else:
                 st.info("No saved scenarios yet. Click **Save this scenario** to save the current settings as A.")
 
