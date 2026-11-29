@@ -589,8 +589,9 @@ with dashboard_col:
                    "(uses the assumed ordering and holding costs).")
 
     # A key keeps the open tab across reruns, so Recalculate stays on Settings.
-    tab_overview, tab_products, tab_details, tab_settings = st.tabs(
-        ["Overview", "Products", "Product Details", "Settings"], key="main_tabs", on_change="rerun")
+    tab_overview, tab_products, tab_details, tab_settings, tab_data = st.tabs(
+        ["Overview", "Products", "Product Details", "Settings", "Your Data"],
+        key="main_tabs", on_change="rerun")
 
     # ------------------------------------------------------
     # 5b. OVERVIEW TAB: charts
@@ -996,8 +997,8 @@ with dashboard_col:
             else:
                 st.info("No saved scenarios yet. Click **Save current settings** to start.")
 
-        # Use your own store's data: ONE upload for sales, stock and documents.
-        st.divider()
+    # Your Data tab: use your own store's data. ONE upload for sales, stock and documents.
+    with tab_data:
         st.markdown('<p class="files-title">Use your own store\'s data</p>', unsafe_allow_html=True)
         st.caption("The app starts with example data from H&M. To plan for your own store, "
                    "follow these 3 steps.")

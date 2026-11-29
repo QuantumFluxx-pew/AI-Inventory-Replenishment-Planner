@@ -52,7 +52,7 @@ Stock Pilot uses Google Gemini with tool calling. Gemini chooses a Python tool a
 
 ## Document search (RAG)
 
-Stock Pilot can search this guide and any documents the user uploads in Settings, such as supplier terms or store policies. It finds the passages that best match the question and answers from them, naming the source. Uploaded documents do not change the calculations by themselves: to use a value from a document, such as a lead time, the user can ask for a what-if or change the setting.
+Stock Pilot can search this guide and any documents the user uploads in the Your Data tab, such as supplier terms or store policies. It finds the passages that best match the question and answers from them, naming the source. Uploaded documents do not change the calculations by themselves: to use a value from a document, such as a lead time, the user can ask for a what-if or change the setting.
 
 ## Default assumptions
 
