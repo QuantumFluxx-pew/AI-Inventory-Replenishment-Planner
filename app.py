@@ -147,6 +147,21 @@ st.markdown("""
     .stFormSubmitButton button[kind="primaryFormSubmit"] { background: #111; color: #fff; border-color: #111; }
     .stFormSubmitButton button[kind="primaryFormSubmit"]:hover { background: #d0021b; border-color: #d0021b; }
 
+    /* Changed from default: two small lists */
+    .chg-card { font-family: 'DM Sans', 'Helvetica Neue', Arial, sans-serif; display: grid;
+                grid-template-columns: 1fr 1fr; gap: 0; border: 1px solid #111;
+                background: #faf9f6; margin: 14px 0 6px 0; }
+    .chg-col { padding: 12px 16px; }
+    .chg-col + .chg-col { border-left: 1px solid #d6d6d2; }
+    .chg-head { font-size: 0.7rem; letter-spacing: 0.14em; text-transform: uppercase; color: #555;
+                font-weight: 700; margin: 0 0 6px 0; }
+    .chg-row { display: grid; grid-template-columns: 1fr auto auto auto; gap: 8px; align-items: baseline;
+               padding: 5px 0; border-top: 1px solid #e8e8e4; font-size: 0.9rem; }
+    .chg-name { color: #111; }
+    .chg-old { color: #777; text-align: right; }
+    .chg-arrow { color: #999; }
+    .chg-new { color: #d0021b; font-weight: 700; text-align: right; min-width: 4.5em; }
+
     /* Use your own store's data */
     .files-title { font-size: 1.05rem; font-weight: 700; margin: 0; }
     .faq-title { margin-top: 1.2rem; }
@@ -846,22 +861,24 @@ with dashboard_col:
             if d.forecast_model != assumptions.forecast_model:
                 fields.append(("Forecast model", model.FORECAST_MODEL_NAMES[d.forecast_model],
                                model.FORECAST_MODEL_NAMES[assumptions.forecast_model], "{}"))
-            changes = [f"{name} <b>{fmt.format(old)} → {fmt.format(new)}</b>"
-                       for name, old, new, fmt in fields if old != new]
+            def _rows(items):
+                return "".join(
+                    f'<div class="chg-row"><span class="chg-name">{name}</span>'
+                    f'<span class="chg-old">{fmt.format(old)}</span><span class="chg-arrow">→</span>'
+                    f'<span class="chg-new">{fmt.format(new)}</span></div>'
+                    for name, old, new, fmt in items if old != new or items is results)
             results = [
-                ("Need reorder", base_summary["need_reorder"], all_summary["need_reorder"], "{:,}"),
+                ("Products to reorder", base_summary["need_reorder"], all_summary["need_reorder"], "{:,}"),
                 ("Units to order", base_summary["recommended_order_units"],
                  all_summary["recommended_order_units"], "{:,}"),
                 ("Annual cost", base_summary["total_annual_policy_cost"],
                  all_summary["total_annual_policy_cost"], "${:,.0f}"),
             ]
-            effects = [f"{name} <b>{fmt.format(old)} → {fmt.format(new)}</b>"
-                       for name, old, new, fmt in results]
             st.markdown(
-                '<p class="settings-changed">Changed from default: '
-                + " &nbsp;·&nbsp; ".join(changes) + "<br>Result: "
-                + " &nbsp;·&nbsp; ".join(effects) + "</p>",
-                unsafe_allow_html=True)
+                '<div class="chg-card">'
+                '<div class="chg-col"><p class="chg-head">What you changed</p>' + _rows(fields) + '</div>'
+                '<div class="chg-col"><p class="chg-head">What it does</p>' + _rows(results) + '</div>'
+                '</div>', unsafe_allow_html=True)
             st.caption("The cards at the top and every tab use these settings. "
                        "Click **Reset to defaults** to go back.")
 
