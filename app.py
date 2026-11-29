@@ -114,7 +114,7 @@ st.markdown("""
                       font-weight: 700; letter-spacing: 0.01em; }
 
     /* Stock Pilot chat panel */
-    .advisor-sub { color: #555; margin: -0.5rem 0 0.6rem 0; font-size: 0.95rem; }
+    .advisor-sub { color: #333; margin: -0.5rem 0 0.6rem 0; font-size: 0.95rem; }
     .st-key-advisor_chat { background: #faf9f6; border: 1px solid #111 !important;
                            border-radius: 0 !important; }
     [data-testid="stChatMessage"] { background: transparent; border: none; padding: 6px 2px;
@@ -123,7 +123,7 @@ st.markdown("""
                                            padding: 10px 14px; min-width: 0; overflow-wrap: anywhere; }
     /* Wide answers (tables) scroll inside their own bubble, never the whole chat. */
     .st-key-advisor_chat { overflow-x: hidden !important; }
-.settings-changed { font-size: 0.95rem; color: #4A4A47; margin: 0.25rem 0 0.75rem; }   /* one scroll: the chat box only */
+.settings-changed { font-size: 0.95rem; color: #2b2b29; margin: 0.25rem 0 0.75rem; }   /* one scroll: the chat box only */
     [data-testid="stChatMessageContent"] table { display: block; max-width: 100%; overflow-x: auto;
                                                  font-size: 0.85rem; }
     [data-testid="stChatMessageContent"] th, [data-testid="stChatMessageContent"] td {
@@ -143,7 +143,7 @@ st.markdown("""
         text-transform: none !important; letter-spacing: 0 !important;
         font-weight: 500 !important; font-size: 0.85rem !important; }
     .try-label { font-size: 0.72rem; letter-spacing: 0.14em; text-transform: uppercase;
-                 color: #555; margin: 0.6rem 0 0.2rem 0; }
+                 color: #333; margin: 0.6rem 0 0.2rem 0; }
     .stFormSubmitButton button[kind="primaryFormSubmit"] { background: #111; color: #fff; border-color: #111; }
     .stFormSubmitButton button[kind="primaryFormSubmit"]:hover { background: #d0021b; border-color: #d0021b; }
 
@@ -153,24 +153,30 @@ st.markdown("""
                 background: #faf9f6; margin: 14px 0 6px 0; }
     .chg-col { padding: 12px 16px; }
     .chg-col + .chg-col { border-left: 1px solid #d6d6d2; }
-    .chg-head { font-size: 0.7rem; letter-spacing: 0.14em; text-transform: uppercase; color: #555;
+    .chg-head { font-size: 0.7rem; letter-spacing: 0.14em; text-transform: uppercase; color: #333;
                 font-weight: 700; margin: 0 0 6px 0; }
     .chg-row { display: grid; grid-template-columns: 1fr auto auto auto; gap: 8px; align-items: baseline;
                padding: 5px 0; border-top: 1px solid #e8e8e4; font-size: 0.9rem; }
     .chg-name { color: #111; }
-    .chg-old { color: #777; text-align: right; }
-    .chg-arrow { color: #999; }
+    .chg-old { color: #444; text-align: right; }
+    .chg-arrow { color: #555; }
     .chg-new { color: #d0021b; font-weight: 700; text-align: right; min-width: 4.5em; }
+
+    /* Darker gray text, so it shows on projectors */
+    [data-testid="stCaptionContainer"], [data-testid="stCaptionContainer"] p,
+    .stCaption, .stCaption p { color: #3a3a38 !important; }
+    [data-testid="stFileUploaderDropzoneInstructions"] span,
+    [data-testid="stFileUploaderDropzoneInstructions"] small { color: #3a3a38 !important; }
 
     /* Compare scenarios table */
     .scn-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; margin: 8px 0 4px 0;
                  font-family: 'DM Sans', 'Helvetica Neue', Arial, sans-serif; background: #fff; }
-    .scn-table th { text-align: left; font-weight: 600; color: #555; background: #f6f6f4;
+    .scn-table th { text-align: left; font-weight: 600; color: #333; background: #f6f6f4;
                     border-bottom: 1px solid #111; padding: 8px 10px; }
     .scn-table td { border-bottom: 1px solid #e5e5e1; padding: 8px 10px; vertical-align: top; }
     .scn-table th:nth-child(n+3), .scn-table td:nth-child(n+3) { text-align: right; }
     .scn-table td.best { color: #d0021b; font-weight: 700; }
-    .scn-key { font-size: 0.82rem; color: #4A4A47; margin: 2px 0; }
+    .scn-key { font-size: 0.82rem; color: #2b2b29; margin: 2px 0; }
     .best-chip { color: #d0021b; font-weight: 700; }
 
     /* Use your own store's data */
@@ -183,7 +189,7 @@ st.markdown("""
     .files-card { border: 1px solid #111; border-left: 4px solid #d0021b; background: #faf9f6;
                   padding: 12px 16px; margin: 14px 0 8px 0; }
     .files-head { font-size: 0.7rem; letter-spacing: 0.14em; text-transform: uppercase;
-                  color: #555; margin: 0 0 6px 0; font-weight: 700; }
+                  color: #333; margin: 0 0 6px 0; font-weight: 700; }
     .files-row { font-size: 0.88rem; margin: 2px 0; color: #111; }
     [data-testid="stFileUploaderDropzone"] { border: 2px dashed #111 !important; border-radius: 0 !important;
                                              background: #faf9f6 !important; }
@@ -208,7 +214,7 @@ st.markdown("""
     [data-testid="stMetric"] {
         background: #fff; border: 1px solid #111; border-radius: 0; padding: 14px 16px;
     }
-    [data-testid="stMetricLabel"] p { color: #555; text-transform: uppercase;
+    [data-testid="stMetricLabel"] p { color: #333; text-transform: uppercase;
                                       letter-spacing: 0.08em; font-size: 0.72rem; }
     [data-testid="stMetricValue"] { font-weight: 700; }
 
@@ -230,7 +236,7 @@ st.markdown("""
     .pcard { border: 1px solid #e5e5e5; background: #fff; padding: 8px; height: 100%; }
     .pcard img { width: 100%; aspect-ratio: 2 / 3; object-fit: cover; background: #f6f6f4; }
     .pcard .pname { font-weight: 600; font-size: 0.85rem; margin-top: 6px; line-height: 1.2; }
-    .pcard .ptype { color: #666; font-size: 0.75rem; }
+    .pcard .ptype { color: #333; font-size: 0.75rem; }
     .pcard .porder { color: #d0021b; font-weight: 700; font-size: 0.85rem; margin-top: 4px; }
     .pcard .pcover { color: #444; font-size: 0.75rem; }
     /* Stock runway: how long stock lasts (black) vs. the delivery lead time (tick).
@@ -241,7 +247,7 @@ st.markdown("""
     .runway .rw-lead { position: absolute; top: -3px; bottom: -3px; width: 2px; background: #52514e; }
     .pcard .prisk { color: #d0021b; font-size: 0.72rem; font-weight: 600; }
     .pcard .psafe { color: #52514e; font-size: 0.72rem; }
-    .scenario-note { font-size: 0.85rem; color: #4A4A47; margin: -0.2rem 0 0.6rem 0; }
+    .scenario-note { font-size: 0.85rem; color: #2b2b29; margin: -0.2rem 0 0.6rem 0; }
 
     /* Chat messages */
     [data-testid="stChatMessage"] { background: #fff; border: 1px solid #e5e5e5;
