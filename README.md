@@ -7,8 +7,8 @@ An agentic AI assistant that helps a store manager decide **what to reorder, how
 
 ## What it does
 
-* **Dashboard (left):** KPIs; stock vs. reorder point, days of cover and order charts; a product table with photos; and, for any product, its photo, the step-by-step calculation, and 90 days of sales plotted against the forecast.
-* **Stock Pilot (right):** the AI inventory agent chat (type, or ask by voice with the microphone: Gemini writes the question down, then it is answered like a typed one); answers questions in plain English, such as *"Which products should I prioritize?"*, *"Why does Lucy blouse need replenishment?"* or *"What if demand increases by 20%?"*. When it talks about a product, it shows its photo.
+* **Dashboard (left):** KPIs, charts of stock vs. reorder point, days of cover and orders, a product table with photos and, for any product, its photo, the step-by-step calculation, and 90 days of sales plotted against the forecast.
+* **Stock Pilot (right):** the AI inventory agent chat (type, or ask by voice with the microphone: Gemini writes the question down, then it is answered like a typed one). It answers questions in plain English, such as *"Which products should I prioritize?"*, *"Why does Lucy blouse need replenishment?"* or *"What if demand increases by 20%?"*. When it talks about a product, it shows its photo.
 * **Your own data, in one upload:** in the **Your Data** tab (one upload box), upload a sales CSV (`date, product, units`), an optional stock CSV (`product, current_stock`) and any documents together, or all of them in one .zip file. The app sorts them by their contents: a CSV with a date column is sales, a CSV with a stock column is stock, and .txt/.md/.pdf files are documents. The same models and the AI agent then work on your products. Example files are in `data/example_upload/`. A short FAQ in the app explains the files.
 * **Stock runway on each reorder card:** a bar shows how many days the stock lasts against the delivery lead time, with the days short and the units of sales at risk (demand during the lead time that current stock cannot cover).
 * **Explore the models (Settings):** one-click scenarios (Holiday rush, Supplier delay, Cheaper ordering, Play it safe), the EOQ cost curve for any product, the safety stock trade-off (extra holding cost per service level), a summary of what changed and its effect, and a comparison of up to 4 saved scenarios by total cost and sales at risk, with a **Use** button to switch to the chosen one.
@@ -30,7 +30,7 @@ How they were chosen:
 | Model | Formula | Purpose |
 |---|---|---|
 | Simple Moving Average | d = mean of last N days (N = 7 by default) | Daily demand forecast (default model) |
-| Simple Exponential Smoothing | level = α × sales + (1 - α) × previous level; α fitted per product | Second forecast model |
+| Simple Exponential Smoothing | level = α × sales + (1 - α) × previous level, with α fitted per product | Second forecast model |
 | Best per product | the model with the lower error on the last 1/3 of the year | Picks the more accurate forecast |
 | MAE (back-test) | mean \|actual - one-day-ahead SMA\| over the year | Forecast accuracy |
 | Economic Order Quantity | EOQ = ⌈√(2DS / H)⌉, D = 365 × d | How much to order |
@@ -66,7 +66,7 @@ Tools the agent can call:
 * `get_assumptions`
 * `search_documents` (RAG: finds passages in the guide and the user's documents)
 
-The agent **asks for missing inputs** ("increase demand by how much?") instead of guessing. Unclear products are resolved by name, type or article ID; for example, "t-shirt" makes it ask which of the three tees. Each answer has a **"Tools used"** panel showing every tool call and its result, and an automatic **number check**: every number in the answer is compared with the model's results (rounding allowed). A green line means all numbers came from Python; otherwise it lists the numbers it could not find. Limit: an invented number that happens to equal a real model number would not be caught.
+The agent **asks for missing inputs** ("increase demand by how much?") instead of guessing. Unclear products are resolved by name, type or article ID. For example, "t-shirt" makes it ask which of the three tees. Each answer has a **"Tools used"** panel showing every tool call and its result, and an automatic **number check**: every number in the answer is compared with the model's results (rounding allowed). A green line means all numbers came from Python. Otherwise it lists the numbers it could not find. Limit: an invented number that happens to equal a real model number would not be caught.
 
 **Two modes, always labeled in the app:**
 
@@ -80,7 +80,7 @@ The agent **asks for missing inputs** ("increase demand by how much?") instead o
 | `app.py` | Streamlit interface (dashboard + chat) |
 | `inventory_model.py` | All calculations: SMA, MAE, EOQ, ROP, safety stock, validation, product lookup |
 | `agent.py` | Gemini tool-calling agent, tool definitions, offline fallback |
-| `knowledge.py` | Document search (RAG): reads .txt/.md/.pdf, splits them into passages, BM25 keyword search; sorts a one-step upload (or .zip) into sales, stock and documents |
+| `knowledge.py` | Document search (RAG): reads .txt/.md/.pdf, splits them into passages, BM25 keyword search, and sorts a one-step upload (or .zip) into sales, stock and documents |
 | `docs/stock_pilot_guide.md` | Built-in guide Stock Pilot searches: models, data, assumptions |
 | `data/example_docs/` | Example supplier terms for the document upload (invented for testing) |
 | `data/products.csv` | 18 products: name, type, colour, description, simulated stock |
@@ -165,9 +165,9 @@ Open **"Tools used"** under any answer to show that Python, not the LLM, produce
 
 * Stock levels are simulated, and costs and lead time are assumptions. H&M prices in the dataset are scaled, so they aren't used.
 * The sales are online purchases, so they're a stand-in for store or warehouse demand.
-* The forecasts (SMA and exponential smoothing) have no seasonality, promotions or price effects; for example, Lucy blouse sales more than doubled in the final weeks.
+* The forecasts (SMA and exponential smoothing) have no seasonality, promotions or price effects. For example, Lucy blouse sales more than doubled in the final weeks.
 * Settings and uploads reset when the page reloads.
-* Only 18 products; the safety-stock σ ≈ 1.25 × MAE assumes roughly normal errors.
+* Only 18 products, and the safety-stock σ ≈ 1.25 × MAE assumes roughly normal errors.
 * Offline mode only understands simple phrasings.
 * Document search matches words (BM25), not meaning, so a question worded very differently from the document may miss. Documents are not applied to the calculations automatically (for example, a minimum order is not enforced). Scanned PDFs without a text layer cannot be read.
 
